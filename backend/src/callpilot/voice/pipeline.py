@@ -22,6 +22,7 @@ from callpilot.conversation.session import CallSession
 from callpilot.conversation.tool_runner import run_tool
 from callpilot.conversation.tool_types import ToolEnvironment
 from callpilot.voice.audio_format import WIRE_SAMPLE_RATE
+from callpilot.voice.call_line import CallLine
 from callpilot.voice.call_watch import CallActivityObserver, watch_call
 from callpilot.voice.gate import (
     AgentReplyRecorder,
@@ -71,6 +72,7 @@ def build_worker(
     call: OpenCall,
     services: CallServices,
     clock_ns: Callable[[], int],
+    line: CallLine,
 ) -> PipelineWorker:
     session, recorder = call.session, call.recorder
     register_tool_gate(services.llm, session, recorder, call.tool_environment, call.handover)
@@ -79,6 +81,7 @@ def build_worker(
     pipeline = Pipeline(
         [
             transport.input(),
+            line.tap,
             AudioGate(session),
             services.stt,
             ConversationGate(session, recorder, call.handover),
@@ -87,11 +90,14 @@ def build_worker(
             AgentReplyRecorder(session, recorder),
             services.tts,
             TakeoverMute(session),
+            line.voice,
             transport.output(),
             aggregators.assistant(),
         ]
     )
-    return _create_worker(pipeline, call, clock_ns)
+    worker = _create_worker(pipeline, call, clock_ns)
+    line.attach_worker(worker)
+    return worker
 
 
 def _create_worker(
@@ -140,8 +146,9 @@ async def run_call(
     call: OpenCall,
     services: CallServices,
     clock_ns: Callable[[], int],
+    line: CallLine,
 ) -> None:
-    worker = build_worker(transport, call, services, clock_ns)
+    worker = build_worker(transport, call, services, clock_ns, line)
 
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(_transport, _client) -> None:
@@ -161,5 +168,6 @@ async def run_call(
 async def _finish_call(call: OpenCall) -> None:
     try:
         await call.handover.settle()
+        call.takeover.settle()
     finally:
         call.recorder.finish()

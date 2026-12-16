@@ -3,14 +3,19 @@ from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.frames.frames import (
     Frame,
     InputAudioRawFrame,
+    InterimTranscriptionFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
     LLMMessagesTransformFrame,
     LLMSetToolsFrame,
     LLMTextFrame,
     OutputTransportMessageUrgentFrame,
+    ProposedUserStartedSpeakingFrame,
+    ProposedUserStoppedSpeakingFrame,
     TranscriptionFrame,
     TTSSpeakFrame,
+    UserStartedSpeakingFrame,
+    UserStoppedSpeakingFrame,
 )
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
@@ -20,7 +25,16 @@ from callpilot.conversation.handover_flow import HandoverFlow
 from callpilot.conversation.models import RecordedTurn, Speaker
 from callpilot.conversation.recorder import CallRecorder
 from callpilot.conversation.session import AskLLM, CallSession, Silent, SpeakExact
+from callpilot.conversation.states import CallState
 from callpilot.conversation.tools import ToolSpec
+
+CALLER_SPEECH_EVENTS = (
+    InterimTranscriptionFrame,
+    ProposedUserStartedSpeakingFrame,
+    ProposedUserStoppedSpeakingFrame,
+    UserStartedSpeakingFrame,
+    UserStoppedSpeakingFrame,
+)
 
 
 def to_tools_schema(tools: tuple[ToolSpec, ...]) -> ToolsSchema | object:
@@ -80,10 +94,15 @@ class ConversationGate(FrameProcessor):
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
-        if not isinstance(frame, TranscriptionFrame):
+        if isinstance(frame, TranscriptionFrame):
+            await self._handle_final_transcription(frame)
+        elif not self._is_dropped_during_takeover(frame):
             await self.push_frame(frame, direction)
-            return
-        await self._handle_final_transcription(frame)
+
+    def _is_dropped_during_takeover(self, frame: Frame) -> bool:
+        return self._session.state is CallState.HANDED_OVER and isinstance(
+            frame, CALLER_SPEECH_EVENTS
+        )
 
     async def _handle_final_transcription(self, frame: TranscriptionFrame) -> None:
         customer_turn = self._recorder.record_turn(self._session, Speaker.CUSTOMER, frame.text)
@@ -136,7 +155,7 @@ class AgentReplyRecorder(FrameProcessor):
     async def _record_reply(self) -> None:
         text = "".join(self._reply_parts).strip()
         self._reply_parts = []
-        if not text:
+        if not text or self._session.state is CallState.HANDED_OVER:
             return
         turn = self._recorder.record_turn(self._session, Speaker.AI, text)
         for frame in transcript_message_frame(turn):

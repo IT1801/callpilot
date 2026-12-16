@@ -15,15 +15,22 @@ from callpilot.config import Settings
 from callpilot.conversation.handover_flow import HandoverServices
 from callpilot.conversation.recorder import CallDesk
 from callpilot.conversation.summary import build_narrator
+from callpilot.conversation.takeover_flow import TakeoverServices
 from callpilot.dashboard.demo_routes import build_demo_router
 from callpilot.dashboard.escalation_routes import build_escalation_router
 from callpilot.dashboard.events import EventHub
 from callpilot.dashboard.routes import build_dashboard_router
+from callpilot.dashboard.takeover_desk import TakeoverDesk
+from callpilot.dashboard.takeover_routes import build_takeover_router
 from callpilot.db import create_db_engine, create_tables
 from callpilot.escalation.presence import SupervisorPresence
 from callpilot.escalation.service import EscalationService
+from callpilot.escalation.takeover import TakeoverService
+from callpilot.telephony.bridge import supervisor_line_subject
 from callpilot.telephony.demo_call import build_demo_call_router
-from callpilot.voice.services import build_services
+from callpilot.telephony.live_calls import LiveCalls
+from callpilot.telephony.supervisor_call import build_supervisor_call_router
+from callpilot.voice.services import build_services, build_supervisor_stt
 
 PIPECAT_LOG_LEVEL = "INFO"
 
@@ -55,7 +62,20 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
         build_narrator(settings),
         presence.has_free_supervisor,
     )
-    call_desk = CallDesk(engine, clock, audit, hub.publish, handover_services)
+    takeovers = TakeoverService(engine, audit, hub.publish)
+    call_desk = CallDesk(
+        engine, clock, audit, hub.publish, handover_services, TakeoverServices(takeovers, presence)
+    )
+    live_calls = LiveCalls()
+    supervisor_tickets = TicketStore(clock)
+    takeover_desk = TakeoverDesk(
+        takeovers,
+        presence,
+        live_calls,
+        lambda call_id, user_id: supervisor_tickets.issue(
+            supervisor_line_subject(call_id, user_id)
+        ),
+    )
 
     app = FastAPI(title="CallPilot")
     app.state.presence = presence
@@ -64,6 +84,7 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
     )
     app.include_router(build_dashboard_router(engine, hub, require_user, presence))
     app.include_router(build_escalation_router(engine, clock, require_user))
+    app.include_router(build_takeover_router(takeover_desk, engine, clock, require_user))
     app.include_router(build_demo_router(engine, tickets, settings))
     app.include_router(
         build_demo_call_router(
@@ -71,6 +92,13 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
             call_desk.open_call,
             lambda: build_services(settings),
             settings.allowed_origins,
+            live_calls,
+            lambda: build_supervisor_stt(settings),
+        )
+    )
+    app.include_router(
+        build_supervisor_call_router(
+            supervisor_tickets.redeem, live_calls, settings.allowed_origins
         )
     )
     return app

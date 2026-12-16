@@ -26,8 +26,11 @@ from callpilot.conversation.session import CallSession
 from callpilot.conversation.silence import SilenceWatch
 from callpilot.conversation.states import CallState
 from callpilot.conversation.summary import template_narrator
+from callpilot.conversation.takeover_flow import TakeoverFlow, TakeoverServices
 from callpilot.conversation.tool_types import ToolEnvironment
+from callpilot.escalation.presence import SupervisorPresence
 from callpilot.escalation.service import EscalationService
+from callpilot.escalation.takeover import TakeoverService
 from callpilot.verification.check import VerificationResult
 
 CallEventPublisher = Callable[[dict], None]
@@ -145,6 +148,14 @@ class CallRecorder:
     def mark_abandoned(self) -> None:
         self._is_abandoned = True
 
+    def mark_completed(self) -> None:
+        with Session(self._engine) as db:
+            call = db.get(Call, self._call_id)
+            call.status = CallStatus.COMPLETED
+            db.add(call)
+            db.commit()
+        self._publish({"type": "call.updated", "callId": self._call_id})
+
     def finish(self) -> None:
         with Session(self._engine) as db:
             call = db.get(Call, self._call_id)
@@ -219,6 +230,7 @@ class OpenCall:
     tool_environment: ToolEnvironment
     handover: HandoverFlow
     silence: SilenceWatch
+    takeover: TakeoverFlow
 
 
 class CallDesk:
@@ -229,6 +241,7 @@ class CallDesk:
         audit: AuditTrail,
         publish: CallEventPublisher,
         handover_services: HandoverServices | None = None,
+        takeover_services: TakeoverServices | None = None,
     ):
         self._engine = engine
         self._clock = clock
@@ -236,6 +249,9 @@ class CallDesk:
         self._publish = publish
         self._handover_services = handover_services or HandoverServices(
             EscalationService(engine, audit, publish), template_narrator, lambda: False
+        )
+        self._takeover_services = takeover_services or TakeoverServices(
+            TakeoverService(engine, audit, publish), SupervisorPresence(lambda _token: False)
         )
 
     def open_call(self, customer_id: str) -> OpenCall:
@@ -260,4 +276,7 @@ class CallDesk:
             self._handover_services,
             recorder.mark_abandoned,
         )
-        return OpenCall(session, recorder, environment, handover, SilenceWatch(self._clock))
+        takeover = TakeoverFlow(session, recorder, handover, self._clock, self._takeover_services)
+        return OpenCall(
+            session, recorder, environment, handover, SilenceWatch(self._clock), takeover
+        )

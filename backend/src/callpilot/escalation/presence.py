@@ -34,6 +34,9 @@ class SupervisorPresence:
     def end_takeover(self, user_id: int) -> None:
         self._users_in_takeover.discard(user_id)
 
+    def is_in_takeover(self, user_id: int) -> bool:
+        return user_id in self._users_in_takeover
+
     def has_free_supervisor(self) -> bool:
         return any(self._is_free(dashboard) for dashboard in self._open_dashboards)
 

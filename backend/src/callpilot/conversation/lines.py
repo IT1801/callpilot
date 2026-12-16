@@ -16,6 +16,7 @@ VERIFIED = "Thank you, you're verified. What would you like to know about your a
 COULD_NOT_VERIFY = "I'm sorry, I couldn't verify you. I'll connect you to a person now."
 
 CONNECTING_TO_PERSON = "Of course. I'll connect you to a person now."
+STILL_CONNECTING = "Thank you for waiting. I'm still connecting you to a person."
 CANNOT_HELP_OFFER_PERSON = (
     "I'm sorry, I can't help with that. Would you like me to connect you to a person?"
 )

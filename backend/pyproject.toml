@@ -10,6 +10,7 @@ dependencies = [
     "sqlmodel",
     "python-dotenv",
     "argon2-cffi",
+    "openai>=3.71,<4",
 ]
 
 [dependency-groups]

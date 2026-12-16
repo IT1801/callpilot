@@ -24,6 +24,12 @@ class CallbackCause(StrEnum):
     CALLER_LEFT = "caller_left"
 
 
+class TakeoverEnd(StrEnum):
+    SUPERVISOR_ENDED = "supervisor_ended"
+    CALLER_DISCONNECTED = "caller_disconnected"
+    SUPERVISOR_LEFT = "supervisor_left"
+
+
 class Escalation(SQLModel, table=True):
     id: str = Field(primary_key=True)
     call_id: str = Field(unique=True, index=True)
@@ -36,3 +42,5 @@ class Escalation(SQLModel, table=True):
     ai_summary: str
     suggested_next_step: str
     handover: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    taken_over_by_id: int | None = None
+    taken_over_by_name: str | None = None

@@ -106,6 +106,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Inbox */
+        get: operations["list_inbox_api_escalations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/escalations/{escalation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Escalation */
+        get: operations["get_escalation_api_escalations__escalation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demo/config": {
         parameters: {
             query?: never;
@@ -225,10 +259,86 @@ export interface components {
             /** Maskedphone */
             maskedPhone: string;
         };
+        /** EscalationCard */
+        EscalationCard: {
+            /** Id */
+            id: string;
+            /** Callid */
+            callId: string;
+            /** Customername */
+            customerName: string;
+            /** Maskedaccount */
+            maskedAccount: string;
+            tier: components["schemas"]["Tier"];
+            reason: components["schemas"]["EscalationReason"];
+            /** Reasontext */
+            reasonText: string;
+            status: components["schemas"]["EscalationStatus"];
+            /**
+             * Waitingsince
+             * Format: date-time
+             */
+            waitingSince: string;
+            /** Waitseconds */
+            waitSeconds: number;
+        };
+        /** EscalationDetail */
+        EscalationDetail: {
+            /** Id */
+            id: string;
+            /** Callid */
+            callId: string;
+            /** Customername */
+            customerName: string;
+            /** Maskedaccount */
+            maskedAccount: string;
+            tier: components["schemas"]["Tier"];
+            reason: components["schemas"]["EscalationReason"];
+            /** Reasontext */
+            reasonText: string;
+            status: components["schemas"]["EscalationStatus"];
+            /**
+             * Waitingsince
+             * Format: date-time
+             */
+            waitingSince: string;
+            /** Waitseconds */
+            waitSeconds: number;
+            handoverSummary: components["schemas"]["HandoverSummaryOut"];
+        };
+        /**
+         * EscalationReason
+         * @enum {string}
+         */
+        EscalationReason: "human_requested" | "consent_refused" | "verification_failed" | "unresolved";
+        /**
+         * EscalationStatus
+         * @enum {string}
+         */
+        EscalationStatus: "waiting" | "taken_over" | "callback_needed" | "resolved";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HandoverSummaryOut */
+        HandoverSummaryOut: {
+            /** Aisummary */
+            aiSummary: string;
+            /** Verificationtimeline */
+            verificationTimeline: components["schemas"]["VerificationTimelineEntryOut"][];
+            /** Agentactions */
+            agentActions: string[];
+            /** Lastturns */
+            lastTurns: components["schemas"]["HandoverTurnOut"][];
+            /** Suggestednextstep */
+            suggestedNextStep: string;
+        };
+        /** HandoverTurnOut */
+        HandoverTurnOut: {
+            speaker: components["schemas"]["Speaker"];
+            /** Text */
+            text: string;
         };
         /** SignInRequest */
         SignInRequest: {
@@ -300,6 +410,15 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VerificationTimelineEntryOut */
+        VerificationTimelineEntryOut: {
+            /** Check */
+            check: string;
+            /** Result */
+            result: string;
+            /** Atist */
+            atIst: string;
         };
     };
     responses: never;
@@ -448,6 +567,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_inbox_api_escalations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationCard"][];
+                };
+            };
+        };
+    };
+    get_escalation_api_escalations__escalation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                escalation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

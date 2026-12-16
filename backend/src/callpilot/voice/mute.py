@@ -1,10 +1,10 @@
-from pipecat.frames.frames import Frame, OutputAudioRawFrame, TTSSpeakFrame
+from pipecat.frames.frames import Frame, InterruptionFrame, OutputAudioRawFrame, TTSSpeakFrame
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from callpilot.conversation.session import CallSession
 from callpilot.conversation.states import CallState
 
-AGENT_OUTPUT_FRAMES = (OutputAudioRawFrame, TTSSpeakFrame)
+SILENCED_DURING_TAKEOVER = (OutputAudioRawFrame, TTSSpeakFrame, InterruptionFrame)
 
 
 class TakeoverMute(FrameProcessor):
@@ -15,6 +15,6 @@ class TakeoverMute(FrameProcessor):
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
         is_muted = self._session.state is CallState.HANDED_OVER
-        if is_muted and isinstance(frame, AGENT_OUTPUT_FRAMES):
+        if is_muted and isinstance(frame, SILENCED_DURING_TAKEOVER):
             return
         await self.push_frame(frame, direction)

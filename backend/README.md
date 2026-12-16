@@ -42,7 +42,9 @@ uv run pytest
 | `GET /api/auth/me` | cookie | current user, 401 when signed out |
 | `GET /api/calls` | cookie | call summaries, newest first |
 | `GET /api/calls/{id}` | cookie | summary plus `turns[]` with masked text and `timings` |
-| `GET /api/events` | cookie | Server-Sent Events stream |
+| `GET /api/escalations` | cookie | inbox cards (waiting and callback needed), longest wait first |
+| `GET /api/escalations/{id}` | cookie | one card plus `handoverSummary`; 404 when unknown |
+| `GET /api/events` | cookie | Server-Sent Events stream; an open stream marks the supervisor as free |
 | `GET /api/demo/config` | none | `{fakeProviders}` |
 | `GET /api/demo/customers` | none | `[{id, name, maskedPhone}]` |
 | `POST /api/demo/tickets` `{customerId}` | none | `{ticket}`, valid 30 s, single use |
@@ -50,8 +52,9 @@ uv run pytest
 ## SSE events (`/api/events`)
 
 Each event has `event: <type>` and JSON `data` with `type` and `callId`. Types: `call.updated`
-(new call, consent decided, call ended), `turn.added`, `turn.timed`. Refetch the call list or detail
-on receipt. Keepalive comments are sent every 15 s.
+(new call, consent decided, call ended), `turn.added`, `turn.timed`, plus `escalation.created`
+(`escalationId`, `callId`, `customerName`) and `escalation.updated` (`escalationId`, `callId`,
+`status`). Refetch the call list or detail on receipt. Keepalive comments are sent every 15 s.
 
 ## Demo call WebSocket
 
@@ -83,3 +86,26 @@ ticket is rejected with close code 1008.
 - Verification outcomes (asking for items, "couldn't make that out", verified, failed, decline,
   connect to a person) are fixed wording from `conversation/lines.py`, spoken by code, not the model.
 - Audit event `verification.result` carries `result` (`passed`/`failed`) and `items_checked`, never values.
+
+## Escalation inbox and handover (Slice 4)
+
+- Every route to a person creates one `Escalation` per call: consent refused, failed verification,
+  `request_human` (reason `human_requested`, or `unresolved` when the caller accepts the agent's offer
+  of a person after it declined a question). Reasons: `human_requested`, `consent_refused`,
+  `verification_failed`, `unresolved`. Statuses: `waiting`, `taken_over`, `callback_needed`, `resolved`.
+- `conversation/handover_flow.py::HandoverFlow` builds the `HandoverContext` (masked last 6 turns,
+  verification timeline from the audit trail, what the agent did), asks `conversation/summary.py` for
+  the AI-written reason, summary and next step (template in fake mode, Sarvam model otherwise, with the
+  template as fallback), then stores the escalation through `escalation/service.py`.
+- `escalation/presence.py::SupervisorPresence`: a supervisor is free when their session is valid, a
+  dashboard `GET /api/events` stream is open, and they are not in a takeover. With nobody free, or when
+  nobody accepts within 2 minutes (`HOLD_TIMEOUT`), the agent speaks `CALLBACK_PROMISE`, the call ends and
+  the escalation becomes `callback_needed`. A caller who hangs up while waiting leaves the call
+  `Abandoned` (a consent-refused call keeps `Consent refused`) and the escalation `callback_needed`.
+- Silence: `conversation/silence.py::SilenceWatch` asks "Are you still there?" 10 s after the agent stops
+  speaking, then ends the call as `Abandoned` 10 s later. It only runs while the agent expects the caller
+  to speak, not while waiting for a person. Deadlines use the injected clock; `voice/call_watch.py`
+  polls every 0.25 s.
+- Audit kinds: `escalation.created` (`escalation_id`, `reason`, `reason_text`) and
+  `escalation.callback_needed` (`escalation_id`, `cause`: `no_supervisor_free`, `timed_out`, `caller_left`).
+- Tests can mark a supervisor free with `app.state.presence.dashboard_open(user_id, session_token)`.

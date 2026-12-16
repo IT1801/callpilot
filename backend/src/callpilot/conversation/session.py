@@ -55,6 +55,8 @@ class CallSession:
     agent_actions: list[str] = field(default_factory=list)
     utterances_heard: int = 0
     person_offered_on_utterance: int | None = None
+    state_on_hold: CallState = CallState.AWAITING_HUMAN
+    recording_closed_on_hold: bool = False
 
     @property
     def tier(self) -> Tier:
@@ -85,6 +87,16 @@ class CallSession:
 
     def close_recording(self) -> None:
         self.recording_closed = True
+
+    def hand_over_to_supervisor(self) -> None:
+        self.state_on_hold = self.state
+        self.recording_closed_on_hold = self.recording_closed
+        self.state = CallState.HANDED_OVER
+        self.recording_closed = False
+
+    def return_to_hold(self) -> None:
+        self.state = self.state_on_hold
+        self.recording_closed = self.recording_closed_on_hold
 
     def start_collecting_verification(self) -> None:
         if self.state is CallState.T0_OPEN:

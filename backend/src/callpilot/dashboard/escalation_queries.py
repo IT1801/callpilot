@@ -60,6 +60,8 @@ def _to_card(
         status=escalation.status,
         waiting_since=waiting_since,
         wait_seconds=max(0, int((as_utc(now) - waiting_since).total_seconds())),
+        taken_over_by=escalation.taken_over_by_name,
+        taken_over_by_id=escalation.taken_over_by_id,
     )
 
 

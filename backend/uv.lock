@@ -164,6 +164,7 @@ source = { editable = "." }
 dependencies = [
     { name = "argon2-cffi" },
     { name = "fastapi" },
+    { name = "openai" },
     { name = "pipecat-ai", extra = ["sarvam"] },
     { name = "python-dotenv" },
     { name = "sqlmodel" },
@@ -184,6 +185,7 @@ dev = [
 requires-dist = [
     { name = "argon2-cffi" },
     { name = "fastapi" },
+    { name = "openai", specifier = ">=3.71,<4" },
     { name = "pipecat-ai", extras = ["sarvam"], specifier = "==1.18.0" },
     { name = "python-dotenv" },
     { name = "sqlmodel" },

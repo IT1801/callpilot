@@ -7,7 +7,7 @@ import type { Speaker } from "@/lib/api-schemas";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export type TranscriptLine = { speaker: Speaker; text: string; offsetMs: number };
+export type TranscriptLine = { speaker: Speaker; text: string; offsetMs?: number };
 
 const SPEAKER_STYLES: Record<
   Speaker,
@@ -33,7 +33,9 @@ function Bubble({ line }: { line: TranscriptLine }) {
         <p className="flex items-center gap-1.5 text-xs">
           <Icon className="size-3.5" aria-hidden />
           <span className="font-medium">{label}</span>
-          <span className="font-mono text-muted-foreground">{formatDuration(line.offsetMs)}</span>
+          {line.offsetMs === undefined ? null : (
+            <span className="font-mono text-muted-foreground">{formatDuration(line.offsetMs)}</span>
+          )}
         </p>
         <p className="mt-1 text-base break-words whitespace-pre-wrap">{line.text}</p>
       </div>

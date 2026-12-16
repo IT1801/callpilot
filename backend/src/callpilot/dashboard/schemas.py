@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
@@ -70,6 +71,8 @@ class EscalationCard(ApiModel):
     status: EscalationStatus
     waiting_since: datetime
     wait_seconds: int
+    taken_over_by: str | None
+    taken_over_by_id: int | None
 
 
 class VerificationTimelineEntryOut(ApiModel):
@@ -93,3 +96,29 @@ class HandoverSummaryOut(ApiModel):
 
 class EscalationDetail(EscalationCard):
     handover_summary: HandoverSummaryOut
+
+
+class TakeoverRefusalCode(StrEnum):
+    ALREADY_TAKEN_OVER = "already_taken_over"
+    SUPERVISOR_IN_TAKEOVER = "supervisor_in_takeover"
+    CALLER_LEFT = "caller_left"
+    ALREADY_RESOLVED = "already_resolved"
+    NOT_YOUR_TAKEOVER = "not_your_takeover"
+    UNDO_WINDOW_CLOSED = "undo_window_closed"
+
+
+class TakeoverRefusal(ApiModel):
+    code: TakeoverRefusalCode
+    message: str
+    taken_over_by: str | None = None
+
+
+class TakeoverStartedOut(ApiModel):
+    escalation: EscalationDetail
+    audio_ticket: str
+    undo_seconds: int
+    recording_reminder: bool
+
+
+class EscalationOut(ApiModel):
+    escalation: EscalationDetail

@@ -1,9 +1,10 @@
 import asyncio
 import json
+import re
 from collections.abc import Awaitable, Callable
 
 from loguru import logger
-from openai import AsyncOpenAI, OpenAIError
+from openai import AsyncOpenAI
 
 from callpilot.config import Settings
 from callpilot.conversation.masking import mask_account_numbers_in
@@ -14,6 +15,10 @@ SUMMARY_MODEL = "sarvam-105b"
 SARVAM_CHAT_URL = "https://api.sarvam.ai/v2"
 SUMMARY_TIMEOUT_SECONDS = 8
 SUMMARY_MAX_TOKENS = 400
+MIN_SUMMARY_SENTENCES = 2
+MAX_SUMMARY_SENTENCES = 3
+SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
+ABBREVIATION_DOT = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Shri|Smt|St|e\.g|i\.e|etc|vs|No|Rs|[A-Z])\.")
 
 Narrator = Callable[[HandoverContext], Awaitable[HandoverNarrative]]
 Completer = Callable[[str, str], Awaitable[str]]
@@ -78,7 +83,7 @@ class ModelNarrator:
                 self._timeout_seconds,
             )
             return parse_narrative(reply)
-        except (TimeoutError, OpenAIError, ValueError, KeyError, TypeError) as error:
+        except Exception as error:  # noqa: BLE001 - any failure must fall back to the template
             logger.warning(f"Handover summary fell back to the template: {type(error).__name__}")
             return template_narrative(context)
 
@@ -101,18 +106,30 @@ def render_context(context: HandoverContext) -> str:
 def parse_narrative(reply: str) -> HandoverNarrative:
     body = reply.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
     fields = json.loads(body)
+    summary = _clean(fields["summary"])
+    if not MIN_SUMMARY_SENTENCES <= _sentence_count(summary) <= MAX_SUMMARY_SENTENCES:
+        raise ValueError("The summary was not 2 to 3 sentences")
     return HandoverNarrative(
         reason_text=_clean(fields["reason"]),
-        ai_summary=_clean(fields["summary"]),
+        ai_summary=summary,
         suggested_next_step=_clean(fields["next_step"]),
     )
 
 
 def _clean(text: object) -> str:
-    cleaned = mask_account_numbers_in(str(text).strip())
+    if not isinstance(text, str):
+        raise TypeError("The summary field was not text")
+    cleaned = mask_account_numbers_in(text.strip())
     if not cleaned:
         raise ValueError("The summary had an empty field")
     return cleaned
+
+
+def _sentence_count(text: str) -> int:
+    without_abbreviation_dots = ABBREVIATION_DOT.sub(lambda m: m.group()[:-1], text)
+    return len(
+        [sentence for sentence in SENTENCE_BREAK.split(without_abbreviation_dots) if sentence]
+    )
 
 
 def sarvam_completer(api_key: str) -> Completer:

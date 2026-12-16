@@ -110,6 +110,7 @@
   --color-success-tint: color-mix(in oklab, var(--status-success) 10%, var(--surface));
   --color-warning-tint: color-mix(in oklab, var(--status-warning) 10%, var(--surface));
   --color-danger-tint: color-mix(in oklab, var(--status-danger) 10%, var(--surface));
+  --color-urgent-tint: color-mix(in oklab, var(--status-urgent) 10%, var(--surface));
   --color-t0-tint: color-mix(in oklab, var(--tier-t0) 10%, var(--surface));
   --color-t1-tint: color-mix(in oklab, var(--tier-t1) 10%, var(--surface));
   --color-primary-tint: color-mix(in oklab, var(--primary) 8%, var(--surface));

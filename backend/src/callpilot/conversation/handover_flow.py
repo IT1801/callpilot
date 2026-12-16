@@ -3,6 +3,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from loguru import logger
 from sqlalchemy import Engine
 
 from callpilot.audit.trail import AuditTrail
@@ -11,7 +12,8 @@ from callpilot.conversation import lines
 from callpilot.conversation.call_actions import SpeakLine
 from callpilot.conversation.handover_context import collect_handover_context
 from callpilot.conversation.session import CallSession
-from callpilot.conversation.summary import Narrator
+from callpilot.conversation.summary import Narrator, template_narrative
+from callpilot.escalation.handover import HandoverContext, HandoverNarrative
 from callpilot.escalation.models import CallbackCause
 from callpilot.escalation.service import EscalationService
 
@@ -58,6 +60,18 @@ class HandoverFlow:
         line, self._pending_line = self._pending_line, None
         return line
 
+    def pause_hold(self) -> None:
+        self._hold_deadline = None
+        self._pending_line = None
+
+    def restart_hold(self) -> None:
+        """After an undo the caller hears the hold line again and the 2 minutes start over."""
+        if not self._services.has_free_supervisor():
+            self._take_callback_path(CallbackCause.NO_SUPERVISOR_FREE)
+            return
+        self._hold_deadline = self._now() + HOLD_TIMEOUT
+        self._pending_line = SpeakLine(lines.STILL_CONNECTING)
+
     def note_agent_ended_call(self) -> None:
         self._agent_ended_call = True
 
@@ -74,7 +88,7 @@ class HandoverFlow:
 
     async def _escalate(self, waiting_since: datetime) -> None:
         context = collect_handover_context(self._engine, self._audit, self._session)
-        narrative = await self._services.narrate(context)
+        narrative = await self._narrate(context)
         self._escalation_id = self._services.escalations.create(
             self._session.call_id, self._session.customer_id, context, narrative, waiting_since
         )
@@ -82,6 +96,13 @@ class HandoverFlow:
             self._hold_deadline = waiting_since + HOLD_TIMEOUT
         else:
             self._take_callback_path(CallbackCause.NO_SUPERVISOR_FREE)
+
+    async def _narrate(self, context: HandoverContext) -> HandoverNarrative:
+        try:
+            return await self._services.narrate(context)
+        except Exception as error:  # noqa: BLE001 - a failed summary must never lose the escalation
+            logger.warning(f"Handover narrator failed, using the template: {type(error).__name__}")
+            return template_narrative(context)
 
     def _expire_hold_when_due(self) -> None:
         if self._hold_deadline is not None and self._now() >= self._hold_deadline:

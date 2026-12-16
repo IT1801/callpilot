@@ -2,9 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export type ServerEvent = { type: string; callId: string };
+export type ServerEvent = {
+  type: string;
+  callId: string;
+  escalationId?: string;
+  customerName?: string;
+};
 
-const EVENT_TYPES = ["call.updated", "turn.added", "turn.timed"];
+const EVENT_TYPES = [
+  "call.updated",
+  "turn.added",
+  "turn.timed",
+  "escalation.created",
+  "escalation.updated",
+];
 
 export function useServerEvents(onEvent: (event: ServerEvent) => void): { isConnected: boolean } {
   const [isConnected, setIsConnected] = useState(false);

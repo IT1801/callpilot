@@ -92,20 +92,20 @@ The agent verifies the caller with date of birth plus the last 4 digits of the a
 
 Every route to a human creates an escalation that appears in the supervisor's inbox, with a handover summary that should spare the customer from repeating themselves.
 
-- [ ] The caller can ask for a human at any point (before or after verification), and the agent acknowledges and escalates
-- [ ] An escalation is also created when consent is refused, when verification fails, and when the caller accepts the agent's offer of a human for a question it can't answer
-- [ ] A new escalation appears in the inbox without a page refresh, and a polite screen-reader announcement names the customer
-- [ ] Each inbox card shows customer name, tier badge, wait time ("Waiting 02:14") and the AI-written reason, and the list is sorted by longest wait first
-- [ ] The handover summary shows the customer, masked account, tier badge, wait time and reason
-- [ ] The handover summary shows an AI summary of 2 to 3 sentences labelled "Written by CallPilot AI"
-- [ ] The handover summary shows a verification timeline (each check, its result, its IST time), what the agent tried, the last 6 transcript turns with an "Open full transcript" link, and a one-sentence suggested next step
-- [ ] The handover summary never shows a full account number or the date of birth or digits the caller said
-- [ ] While the caller waits, the agent tells them it is connecting them to a person
-- [ ] When no supervisor is free (signed in, dashboard open, not already in a takeover), the agent promises a callback, ends the call politely, and the escalation is marked "Callback needed"
-- [ ] When supervisors are free but none accepts within 2 minutes, the call follows the same callback path
-- [ ] When the caller hangs up while waiting, the call is marked Abandoned and the escalation stays in the inbox marked "Callback needed"
-- [ ] After 10 seconds of caller silence, the agent asks "Are you still there?", and after 10 more seconds it ends the call and marks it Abandoned
-- [ ] Every escalation and its reason is written to the audit trail
+- [x] The caller can ask for a human at any point (before or after verification), and the agent acknowledges and escalates
+- [x] An escalation is also created when consent is refused, when verification fails, and when the caller accepts the agent's offer of a human for a question it can't answer
+- [x] A new escalation appears in the inbox without a page refresh, and a polite screen-reader announcement names the customer
+- [x] Each inbox card shows customer name, tier badge, wait time ("Waiting 02:14") and the AI-written reason, and the list is sorted by longest wait first
+- [x] The handover summary shows the customer, masked account, tier badge, wait time and reason
+- [x] The handover summary shows an AI summary of 2 to 3 sentences labelled "Written by CallPilot AI"
+- [x] The handover summary shows a verification timeline (each check, its result, its IST time), what the agent tried, the last 6 transcript turns with an "Open full transcript" link, and a one-sentence suggested next step
+- [x] The handover summary never shows a full account number or the date of birth or digits the caller said
+- [x] While the caller waits, the agent tells them it is connecting them to a person
+- [x] When no supervisor is free (signed in, dashboard open, not already in a takeover), the agent promises a callback, ends the call politely, and the escalation is marked "Callback needed"
+- [x] When supervisors are free but none accepts within 2 minutes, the call follows the same callback path
+- [x] When the caller hangs up while waiting, the call is marked Abandoned and the escalation stays in the inbox marked "Callback needed"
+- [x] After 10 seconds of caller silence, the agent asks "Are you still there?", and after 10 more seconds it ends the call and marks it Abandoned
+- [x] Every escalation and its reason is written to the audit trail
 
 ---
 

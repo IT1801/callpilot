@@ -32,6 +32,12 @@ def build_services(settings: Settings) -> CallServices:
     return _build_sarvam_services(_require_sarvam_key(settings))
 
 
+def build_supervisor_stt(settings: Settings) -> STTService:
+    if settings.provider_mode == "fake":
+        return FakeSTTService()
+    return _build_sarvam_stt(_require_sarvam_key(settings))
+
+
 def _require_sarvam_key(settings: Settings) -> str:
     if not settings.sarvam_api_key:
         raise RuntimeError("SARVAM_API_KEY is required when CALLPILOT_PROVIDERS=real")
@@ -40,10 +46,7 @@ def _require_sarvam_key(settings: Settings) -> str:
 
 def _build_sarvam_services(api_key: str) -> CallServices:
     return CallServices(
-        stt=SarvamSTTService(
-            api_key=api_key,
-            settings=SarvamSTTService.Settings(model=STT_MODEL, vad_signals=True),
-        ),
+        stt=_build_sarvam_stt(api_key),
         llm=SarvamLLMService(
             api_key=api_key,
             settings=SarvamLLMService.Settings(
@@ -56,4 +59,11 @@ def _build_sarvam_services(api_key: str) -> CallServices:
             text_aggregation_mode=TextAggregationMode("sentence"),
             settings=SarvamTTSService.Settings(model=TTS_MODEL, voice=TTS_VOICE),
         ),
+    )
+
+
+def _build_sarvam_stt(api_key: str) -> STTService:
+    return SarvamSTTService(
+        api_key=api_key,
+        settings=SarvamSTTService.Settings(model=STT_MODEL, vad_signals=True),
     )

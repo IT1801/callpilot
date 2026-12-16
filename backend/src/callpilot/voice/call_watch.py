@@ -50,6 +50,7 @@ async def watch_call(
     worker: PipelineWorker, call: OpenCall, tick_seconds: float = WATCH_TICK_SECONDS
 ) -> None:
     while True:
+        call.takeover.release_if_supervisor_never_connected()
         action = call.handover.next_action() or call.silence.next_action()
         if action is not None:
             await speak_line(worker, call, action)
