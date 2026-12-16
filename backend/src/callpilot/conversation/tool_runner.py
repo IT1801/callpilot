@@ -1,18 +1,52 @@
 from collections.abc import Callable, Mapping
 
+from callpilot.conversation import lines
 from callpilot.conversation.session import CallSession
+from callpilot.conversation.tool_handlers import (
+    NOT_AVAILABLE,
+    handle_decline_out_of_scope,
+    handle_get_balance,
+    handle_get_next_emi,
+    handle_get_recent_transactions,
+    handle_request_human,
+)
+from callpilot.conversation.tool_types import ToolEnvironment, ToolOutcome
 from callpilot.conversation.tools import tools_for
+from callpilot.conversation.verification_flow import handle_collect_verification
+from callpilot.verification.policy import Action, allows
 
-ToolHandler = Callable[[CallSession, Mapping], dict]
+MAX_REFUSED_TOOL_CALLS_PER_TURN = 2
 
-TOOL_HANDLERS: dict[str, ToolHandler] = {}
+ToolHandler = Callable[[ToolEnvironment, CallSession, Mapping], ToolOutcome]
 
-NOT_AVAILABLE = {"error": "That action is not available right now."}
+TOOL_HANDLERS: dict[str, ToolHandler] = {
+    Action.COLLECT_VERIFICATION: handle_collect_verification,
+    Action.REQUEST_HUMAN: handle_request_human,
+    Action.DECLINE_OUT_OF_SCOPE: handle_decline_out_of_scope,
+    Action.GET_BALANCE: handle_get_balance,
+    Action.GET_RECENT_TRANSACTIONS: handle_get_recent_transactions,
+    Action.GET_NEXT_EMI: handle_get_next_emi,
+}
 
 
-def run_tool(session: CallSession, name: str, arguments: Mapping) -> dict:
-    allowed_names = {tool.name for tool in tools_for(session.state)}
+def run_tool(
+    environment: ToolEnvironment, session: CallSession, name: str, arguments: Mapping
+) -> ToolOutcome:
     handler = TOOL_HANDLERS.get(name)
-    if name not in allowed_names or handler is None:
-        return NOT_AVAILABLE
-    return handler(session, arguments)
+    if handler is None or not _is_permitted(session, name):
+        return _refuse(session)
+    session.note_agent_action(name)
+    return handler(environment, session, arguments)
+
+
+def _refuse(session: CallSession) -> ToolOutcome:
+    session.refused_tool_calls_this_turn += 1
+    if session.refused_tool_calls_this_turn >= MAX_REFUSED_TOOL_CALLS_PER_TURN:
+        session.note_person_offered()
+        return ToolOutcome.spoken("declined", lines.CANNOT_HELP_OFFER_PERSON)
+    return NOT_AVAILABLE
+
+
+def _is_permitted(session: CallSession, name: str) -> bool:
+    is_offered_in_this_state = name in {tool.name for tool in tools_for(session.state)}
+    return is_offered_in_this_state and allows(name, session.tier)

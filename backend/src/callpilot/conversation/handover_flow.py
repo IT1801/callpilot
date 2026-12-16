@@ -1,0 +1,96 @@
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import Engine
+
+from callpilot.audit.trail import AuditTrail
+from callpilot.clock import Clock, as_utc
+from callpilot.conversation import lines
+from callpilot.conversation.call_actions import SpeakLine
+from callpilot.conversation.handover_context import collect_handover_context
+from callpilot.conversation.session import CallSession
+from callpilot.conversation.summary import Narrator
+from callpilot.escalation.models import CallbackCause
+from callpilot.escalation.service import EscalationService
+
+HOLD_TIMEOUT = timedelta(minutes=2)
+
+
+@dataclass(frozen=True)
+class HandoverServices:
+    escalations: EscalationService
+    narrate: Narrator
+    has_free_supervisor: Callable[[], bool]
+
+
+class HandoverFlow:
+    """Creates the call's escalation and takes the callback path when nobody can take it."""
+
+    def __init__(
+        self,
+        session: CallSession,
+        engine: Engine,
+        audit: AuditTrail,
+        clock: Clock,
+        services: HandoverServices,
+        abandon_call: Callable[[], None],
+    ):
+        self._session = session
+        self._engine = engine
+        self._audit = audit
+        self._clock = clock
+        self._services = services
+        self._abandon_call = abandon_call
+        self._escalation_task: asyncio.Task | None = None
+        self._escalation_id: str | None = None
+        self._hold_deadline: datetime | None = None
+        self._pending_line: SpeakLine | None = None
+        self._agent_ended_call = False
+
+    def start_if_waiting(self) -> None:
+        if self._escalation_task is None and self._session.is_waiting_for_a_person:
+            self._escalation_task = asyncio.create_task(self._escalate(self._now()))
+
+    def next_action(self) -> SpeakLine | None:
+        self._expire_hold_when_due()
+        line, self._pending_line = self._pending_line, None
+        return line
+
+    def note_agent_ended_call(self) -> None:
+        self._agent_ended_call = True
+
+    async def settle(self) -> None:
+        """Runs when the call is over: a caller who left while waiting leaves a callback."""
+        if self._escalation_task is not None:
+            await self._escalation_task
+        if self._escalation_id is None or self._agent_ended_call:
+            return
+        if self._services.escalations.mark_callback_needed(
+            self._escalation_id, CallbackCause.CALLER_LEFT
+        ):
+            self._abandon_call()
+
+    async def _escalate(self, waiting_since: datetime) -> None:
+        context = collect_handover_context(self._engine, self._audit, self._session)
+        narrative = await self._services.narrate(context)
+        self._escalation_id = self._services.escalations.create(
+            self._session.call_id, self._session.customer_id, context, narrative, waiting_since
+        )
+        if self._services.has_free_supervisor():
+            self._hold_deadline = waiting_since + HOLD_TIMEOUT
+        else:
+            self._take_callback_path(CallbackCause.NO_SUPERVISOR_FREE)
+
+    def _expire_hold_when_due(self) -> None:
+        if self._hold_deadline is not None and self._now() >= self._hold_deadline:
+            self._hold_deadline = None
+            self._take_callback_path(CallbackCause.TIMED_OUT)
+
+    def _take_callback_path(self, cause: CallbackCause) -> None:
+        if self._services.escalations.mark_callback_needed(self._escalation_id, cause):
+            self._pending_line = SpeakLine(lines.CALLBACK_PROMISE, ends_call=True)
+
+    def _now(self) -> datetime:
+        return as_utc(self._clock())

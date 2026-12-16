@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -9,9 +10,11 @@ from sqlalchemy import Engine
 
 import callpilot.app as app_module
 from callpilot.app import create_app
+from callpilot.banking.seed import seed_customers
 from callpilot.config import Settings
-from callpilot.db import create_db_engine
-from callpilot.voice.fakes import FakeLLMService, FakeTTSService
+from callpilot.db import create_db_engine, create_tables
+from callpilot.voice.fake_brain import FakeReply
+from callpilot.voice.fakes import Brain, FakeLLMService, FakeTTSService
 from callpilot.voice.services import CallServices
 from tests.support import DEFAULT_ORIGIN, FakeClock, RecordingSTT
 
@@ -30,6 +33,15 @@ class DemoApp:
     @property
     def services(self) -> CallServices:
         return self.calls_services[-1]
+
+    @contextmanager
+    def free_supervisor(self) -> Iterator[None]:
+        """A signed-in supervisor with the dashboard open, so escalations are not sent to callback."""
+        self.sign_in()
+        user_id = self.client.get("/api/auth/me").json()["id"]
+        session_token = self.client.cookies.get("callpilot_session")
+        with self.client.app.state.presence.dashboard_open(user_id, session_token):
+            yield
 
     def sign_in(self, email: str = SUPERVISOR_EMAIL, password: str = SUPERVISOR_PASSWORD) -> None:
         response = self.client.post(
@@ -63,7 +75,12 @@ def make_demo_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Builds the real app (fake providers, injected clock); call after capture fixtures."""
     opened: list[TestClient] = []
 
-    def make(**setting_overrides) -> DemoApp:
+    def make(
+        llm_end_delay_seconds: float = 0.0,
+        llm_replies: list[FakeReply] | None = None,
+        llm_brain: Brain | None = None,
+        **setting_overrides,
+    ) -> DemoApp:
         settings = build_settings(tmp_path, **setting_overrides)
         clock = FakeClock()
         demo = DemoApp(
@@ -74,7 +91,13 @@ def make_demo_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         )
 
         def recording_services(_settings: Settings) -> CallServices:
-            services = CallServices(RecordingSTT(), FakeLLMService(), FakeTTSService())
+            services = CallServices(
+                RecordingSTT(),
+                FakeLLMService(
+                    replies=llm_replies, end_delay_seconds=llm_end_delay_seconds, brain=llm_brain
+                ),
+                FakeTTSService(),
+            )
             demo.calls_services.append(services)
             return services
 
@@ -91,3 +114,11 @@ def make_demo_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 @pytest.fixture
 def demo_app(make_demo_app) -> DemoApp:
     return make_demo_app()
+
+
+@pytest.fixture
+def seeded_engine(tmp_path: Path) -> Engine:
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'bank.db'}")
+    create_tables(engine)
+    seed_customers(engine)
+    return engine

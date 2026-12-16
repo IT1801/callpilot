@@ -69,13 +69,19 @@ def test_after_refusal_the_session_says_nothing_more(session):
     assert session.handle_utterance("wait, my date of birth is 1 Jan 1990") == Silent()
 
 
-def test_after_agreement_caller_speech_goes_to_the_language_model_with_no_tools(session):
+def test_after_agreement_caller_speech_goes_to_the_language_model_with_only_pre_verification_tools(
+    session,
+):
     session.handle_utterance("yes")
 
     reply = session.handle_utterance("what can you do?")
 
     assert isinstance(reply, AskLLM)
-    assert reply.tools == ()
+    assert [tool.name for tool in reply.tools] == [
+        "collect_verification",
+        "request_human",
+        "decline_out_of_scope",
+    ]
 
 
 def test_system_prompt_reveals_no_account_data_before_verification(session):

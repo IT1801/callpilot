@@ -12,11 +12,16 @@ from callpilot.audit.trail import AuditTrail
 from callpilot.banking.seed import seed_customers
 from callpilot.clock import Clock, utc_now
 from callpilot.config import Settings
+from callpilot.conversation.handover_flow import HandoverServices
 from callpilot.conversation.recorder import CallDesk
+from callpilot.conversation.summary import build_narrator
 from callpilot.dashboard.demo_routes import build_demo_router
+from callpilot.dashboard.escalation_routes import build_escalation_router
 from callpilot.dashboard.events import EventHub
 from callpilot.dashboard.routes import build_dashboard_router
 from callpilot.db import create_db_engine, create_tables
+from callpilot.escalation.presence import SupervisorPresence
+from callpilot.escalation.service import EscalationService
 from callpilot.telephony.demo_call import build_demo_call_router
 from callpilot.voice.services import build_services
 
@@ -44,13 +49,21 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
     sessions = SessionStore(engine, clock, settings.session_ttl_hours)
     tickets = TicketStore(clock)
     require_user = Authenticator(directory, sessions)
-    call_desk = CallDesk(engine, clock, audit, hub.publish)
+    presence = SupervisorPresence(lambda token: sessions.resolve_user_id(token) is not None)
+    handover_services = HandoverServices(
+        EscalationService(engine, audit, hub.publish),
+        build_narrator(settings),
+        presence.has_free_supervisor,
+    )
+    call_desk = CallDesk(engine, clock, audit, hub.publish, handover_services)
 
     app = FastAPI(title="CallPilot")
+    app.state.presence = presence
     app.include_router(
         build_access_router(directory, sessions, require_user, settings.cookie_secure)
     )
-    app.include_router(build_dashboard_router(engine, hub, require_user))
+    app.include_router(build_dashboard_router(engine, hub, require_user, presence))
+    app.include_router(build_escalation_router(engine, clock, require_user))
     app.include_router(build_demo_router(engine, tickets, settings))
     app.include_router(
         build_demo_call_router(

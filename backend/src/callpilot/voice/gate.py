@@ -12,9 +12,11 @@ from pipecat.frames.frames import (
     TranscriptionFrame,
     TTSSpeakFrame,
 )
+from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.utils.types import NOT_GIVEN
 
+from callpilot.conversation.handover_flow import HandoverFlow
 from callpilot.conversation.models import RecordedTurn, Speaker
 from callpilot.conversation.recorder import CallRecorder
 from callpilot.conversation.session import AskLLM, CallSession, Silent, SpeakExact
@@ -45,6 +47,12 @@ def replace_system_prompt(prompt: str):
     return transform
 
 
+def apply_state_to_context(context: LLMContext, session: CallSession) -> None:
+    reply = session.ask_llm()
+    context.set_tools(to_tools_schema(reply.tools))
+    context.transform_messages(replace_system_prompt(reply.system_prompt))
+
+
 def transcript_message_frame(turn: RecordedTurn | None) -> list[Frame]:
     if turn is None:
         return []
@@ -64,10 +72,11 @@ class AudioGate(FrameProcessor):
 
 
 class ConversationGate(FrameProcessor):
-    def __init__(self, session: CallSession, recorder: CallRecorder):
+    def __init__(self, session: CallSession, recorder: CallRecorder, handover: HandoverFlow):
         super().__init__()
         self._session = session
         self._recorder = recorder
+        self._handover = handover
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
@@ -95,6 +104,7 @@ class ConversationGate(FrameProcessor):
             self._session.close_recording()
         await self._push_all(transcript_message_frame(ai_turn))
         await self.push_frame(TTSSpeakFrame(reply.text, append_to_context=False))
+        self._handover.start_if_waiting()
 
     async def _ask_llm(self, reply: AskLLM, frame: TranscriptionFrame) -> None:
         await self.push_frame(LLMSetToolsFrame(tools=to_tools_schema(reply.tools)))

@@ -194,7 +194,7 @@ class TestAfterConsentIsRefused:
             assert len(stt.audio_chunks) == heard_before
 
     def test_nothing_the_caller_says_afterwards_is_stored(self, demo_app):
-        with demo_call(demo_app) as call:
+        with demo_app.free_supervisor(), demo_call(demo_app) as call:
             self.refuse(call)
             before = stored_turns(demo_app)
 
@@ -209,7 +209,7 @@ class TestAfterConsentIsRefused:
             assert all("14 March" not in text for _, text in stored_turns(demo_app))
 
     def test_nothing_the_caller_says_afterwards_is_echoed_into_the_live_transcript(self, demo_app):
-        with demo_call(demo_app) as call:
+        with demo_app.free_supervisor(), demo_call(demo_app) as call:
             self.refuse(call)
 
             call.say("my date of birth is 14 March 1990")
@@ -220,7 +220,7 @@ class TestAfterConsentIsRefused:
             assert call.spoken_texts("customer") == ["no"]
 
     def test_agent_says_nothing_more_after_the_handover_line(self, demo_app):
-        with demo_call(demo_app) as call:
+        with demo_app.free_supervisor(), demo_call(demo_app) as call:
             self.refuse(call)
 
             call.say("hello? anyone?")

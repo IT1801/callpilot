@@ -2,6 +2,7 @@ import uuid
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 
 from sqlalchemy import Engine
 from sqlmodel import Session
@@ -9,7 +10,8 @@ from sqlmodel import Session
 from callpilot.audit.trail import AuditTrail
 from callpilot.clock import Clock, as_utc
 from callpilot.consent.decision import ConsentStep
-from callpilot.conversation.masking import mask_turn_text
+from callpilot.conversation.handover_flow import HandoverFlow, HandoverServices
+from callpilot.conversation.masking import mask_exact_values, mask_turn_text
 from callpilot.conversation.models import (
     Call,
     CallStatus,
@@ -17,12 +19,22 @@ from callpilot.conversation.models import (
     RecordedTurn,
     Speaker,
     StepTimings,
+    Tier,
     Turn,
 )
 from callpilot.conversation.session import CallSession
+from callpilot.conversation.silence import SilenceWatch
 from callpilot.conversation.states import CallState
+from callpilot.conversation.summary import template_narrator
+from callpilot.conversation.tool_types import ToolEnvironment
+from callpilot.escalation.service import EscalationService
+from callpilot.verification.check import VerificationResult
 
 CallEventPublisher = Callable[[dict], None]
+
+FULLY_MASKED_CUSTOMER_STATES = frozenset(
+    {CallState.COLLECTING_VERIFICATION, CallState.VERIFICATION_FAILED}
+)
 
 
 class CallRecorder:
@@ -40,22 +52,31 @@ class CallRecorder:
         self._audit = audit
         self._publish = publish
         self._started_at = self._load_call().started_at
+        self._is_abandoned = False
         self._customer_spoke_since_last_reply = False
+        self._last_customer_turn_id: int | None = None
         self._turns_awaiting_timings: deque[int] = deque()
         self._timings_awaiting_turns: deque[StepTimings] = deque()
+        self._playbacks_awaiting_replies: deque[int] = deque()
         self._reply_by_playback_turn: dict[int, int] = {}
+        self._timings_by_playback_turn: dict[int, StepTimings] = {}
 
     def record_turn(self, session: CallSession, speaker: Speaker, text: str) -> RecordedTurn | None:
         if session.recording_closed:
             return None
-        is_verifying = session.state is CallState.COLLECTING_VERIFICATION
+        is_verifying = session.state in FULLY_MASKED_CUSTOMER_STATES
+        is_unverified = session.verified_caller is None
         turn = Turn(
             call_id=self._call_id,
             speaker=speaker,
-            text=mask_turn_text(text, speaker, is_verifying),
+            text=mask_turn_text(
+                text, speaker, is_verifying, redact_verification_values=is_unverified
+            ),
             offset_ms=self._offset_ms(),
         )
         turn_id = self._save_turn(turn)
+        if speaker is Speaker.CUSTOMER:
+            self._last_customer_turn_id = turn_id
         self._queue_for_timings(speaker, turn_id)
         self._publish({"type": "turn.added", "callId": self._call_id})
         return RecordedTurn(turn.speaker, turn.text, turn.offset_ms)
@@ -72,11 +93,31 @@ class CallRecorder:
         self._audit.record("consent.decision", self._call_id, decision=step.value)
         self._publish({"type": "call.updated", "callId": self._call_id})
 
-    def note_reply_started(self, playback_turn_id: int) -> None:
-        if not self._turns_awaiting_timings:
+    def mask_heard_values_in_last_customer_turn(
+        self, date_of_birth: date | None, last_four: str | None
+    ) -> None:
+        if self._last_customer_turn_id is None:
             return
-        self._reply_by_playback_turn[playback_turn_id] = self._turns_awaiting_timings.pop()
-        self._turns_awaiting_timings.clear()
+        with Session(self._engine) as db:
+            turn = db.get(Turn, self._last_customer_turn_id)
+            turn.text = mask_exact_values(turn.text, date_of_birth, last_four)
+            db.add(turn)
+            db.commit()
+
+    def record_verification(self, result: VerificationResult) -> None:
+        outcome = "passed" if result.passed else "failed"
+        checked = ",".join(item.value for item in result.items_checked)
+        self._audit.record(
+            "verification.result", self._call_id, result=outcome, items_checked=checked
+        )
+        if result.passed:
+            self._mark_call_verified()
+
+    def note_reply_started(self, playback_turn_id: int) -> None:
+        if self._turns_awaiting_timings:
+            self._pair_playback_with_reply(playback_turn_id, self._turns_awaiting_timings.popleft())
+        else:
+            self._playbacks_awaiting_replies.append(playback_turn_id)
 
     def attach_timings(self, timings: StepTimings) -> None:
         if timings.turn_id is not None:
@@ -89,8 +130,20 @@ class CallRecorder:
 
     def _attach_to_started_reply(self, timings: StepTimings) -> None:
         reply_id = self._reply_by_playback_turn.pop(timings.turn_id, None)
-        if reply_id is not None:
+        if reply_id is None:
+            self._timings_by_playback_turn[timings.turn_id] = timings
+        else:
             self._save_timings(reply_id, timings)
+
+    def _pair_playback_with_reply(self, playback_turn_id: int, reply_id: int) -> None:
+        held = self._timings_by_playback_turn.pop(playback_turn_id, None)
+        if held is None:
+            self._reply_by_playback_turn[playback_turn_id] = reply_id
+        else:
+            self._save_timings(reply_id, held)
+
+    def mark_abandoned(self) -> None:
+        self._is_abandoned = True
 
     def finish(self) -> None:
         with Session(self._engine) as db:
@@ -99,11 +152,16 @@ class CallRecorder:
                 return
             call.ended_at = as_utc(self._clock())
             if call.status == CallStatus.LIVE:
-                call.status = (
-                    CallStatus.COMPLETED
-                    if call.consent == ConsentRecord.AGREED
-                    else CallStatus.ABANDONED
-                )
+                is_completed = call.consent == ConsentRecord.AGREED and not self._is_abandoned
+                call.status = CallStatus.COMPLETED if is_completed else CallStatus.ABANDONED
+            db.add(call)
+            db.commit()
+        self._publish({"type": "call.updated", "callId": self._call_id})
+
+    def _mark_call_verified(self) -> None:
+        with Session(self._engine) as db:
+            call = db.get(Call, self._call_id)
+            call.tier = Tier.T1
             db.add(call)
             db.commit()
         self._publish({"type": "call.updated", "callId": self._call_id})
@@ -124,13 +182,19 @@ class CallRecorder:
             return turn.id
 
     def _queue_for_timings(self, speaker: Speaker, turn_id: int) -> None:
+        # Known limit: a rare interruption ordering can attach one turn's timings to the wrong turn.
         if speaker is Speaker.CUSTOMER:
             self._customer_spoke_since_last_reply = True
+            self._turns_awaiting_timings.clear()
+            self._playbacks_awaiting_replies.clear()
+            self._timings_by_playback_turn.clear()
             return
         if not self._customer_spoke_since_last_reply:
             return
         self._customer_spoke_since_last_reply = False
-        if self._timings_awaiting_turns:
+        if self._playbacks_awaiting_replies:
+            self._pair_playback_with_reply(self._playbacks_awaiting_replies.popleft(), turn_id)
+        elif self._timings_awaiting_turns:
             self._save_timings(turn_id, self._timings_awaiting_turns.popleft())
         else:
             self._turns_awaiting_timings.append(turn_id)
@@ -152,16 +216,27 @@ class CallRecorder:
 class OpenCall:
     session: CallSession
     recorder: CallRecorder
+    tool_environment: ToolEnvironment
+    handover: HandoverFlow
+    silence: SilenceWatch
 
 
 class CallDesk:
     def __init__(
-        self, engine: Engine, clock: Clock, audit: AuditTrail, publish: CallEventPublisher
+        self,
+        engine: Engine,
+        clock: Clock,
+        audit: AuditTrail,
+        publish: CallEventPublisher,
+        handover_services: HandoverServices | None = None,
     ):
         self._engine = engine
         self._clock = clock
         self._audit = audit
         self._publish = publish
+        self._handover_services = handover_services or HandoverServices(
+            EscalationService(engine, audit, publish), template_narrator, lambda: False
+        )
 
     def open_call(self, customer_id: str) -> OpenCall:
         call_id = uuid.uuid4().hex[:12]
@@ -171,4 +246,18 @@ class CallDesk:
             db.commit()
         self._publish({"type": "call.updated", "callId": call_id})
         recorder = CallRecorder(call_id, self._engine, self._clock, self._audit, self._publish)
-        return OpenCall(CallSession(call_id, customer_id), recorder)
+        environment = ToolEnvironment(
+            self._engine,
+            recorder.record_verification,
+            recorder.mask_heard_values_in_last_customer_turn,
+        )
+        session = CallSession(call_id, customer_id)
+        handover = HandoverFlow(
+            session,
+            self._engine,
+            self._audit,
+            self._clock,
+            self._handover_services,
+            recorder.mark_abandoned,
+        )
+        return OpenCall(session, recorder, environment, handover, SilenceWatch(self._clock))

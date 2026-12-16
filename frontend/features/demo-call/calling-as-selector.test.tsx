@@ -22,15 +22,21 @@ describe("Calling as selector", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("does not warn about switching between uncontrolled and controlled when nothing is chosen", () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleProblems = [
+      vi.spyOn(console, "error").mockImplementation(() => {}),
+      vi.spyOn(console, "warn").mockImplementation(() => {}),
+    ];
 
     renderSelector({ value: null });
 
-    expect(consoleError).not.toHaveBeenCalled();
+    for (const problem of consoleProblems) expect(problem).not.toHaveBeenCalled();
   });
 
   it("does not warn when the value goes from none to a chosen customer", () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleProblems = [
+      vi.spyOn(console, "error").mockImplementation(() => {}),
+      vi.spyOn(console, "warn").mockImplementation(() => {}),
+    ];
     const onChange = vi.fn();
     const { rerender } = render(
       <CallingAsSelector customers={customers} value={null} onChange={onChange} lockedReason={null} />,
@@ -40,7 +46,7 @@ describe("Calling as selector", () => {
       <CallingAsSelector customers={customers} value="cust-aarav" onChange={onChange} lockedReason={null} />,
     );
 
-    expect(consoleError).not.toHaveBeenCalled();
+    for (const problem of consoleProblems) expect(problem).not.toHaveBeenCalled();
     expect(screen.getByRole("combobox", { name: "Calling as" })).toHaveTextContent("Aarav Mehta");
   });
 

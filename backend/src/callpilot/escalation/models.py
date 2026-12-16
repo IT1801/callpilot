@@ -1,0 +1,38 @@
+from datetime import datetime
+from enum import StrEnum
+
+from sqlmodel import JSON, Column, Field, SQLModel
+
+
+class EscalationReason(StrEnum):
+    HUMAN_REQUESTED = "human_requested"
+    CONSENT_REFUSED = "consent_refused"
+    VERIFICATION_FAILED = "verification_failed"
+    UNRESOLVED = "unresolved"
+
+
+class EscalationStatus(StrEnum):
+    WAITING = "waiting"
+    TAKEN_OVER = "taken_over"
+    CALLBACK_NEEDED = "callback_needed"
+    RESOLVED = "resolved"
+
+
+class CallbackCause(StrEnum):
+    NO_SUPERVISOR_FREE = "no_supervisor_free"
+    TIMED_OUT = "timed_out"
+    CALLER_LEFT = "caller_left"
+
+
+class Escalation(SQLModel, table=True):
+    id: str = Field(primary_key=True)
+    call_id: str = Field(unique=True, index=True)
+    customer_id: str = Field(foreign_key="customer.id", index=True)
+    reason: EscalationReason
+    status: EscalationStatus = Field(default=EscalationStatus.WAITING, index=True)
+    tier: str
+    waiting_since: datetime
+    reason_text: str
+    ai_summary: str
+    suggested_next_step: str
+    handover: dict = Field(default_factory=dict, sa_column=Column(JSON))

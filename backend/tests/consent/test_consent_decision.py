@@ -63,6 +63,14 @@ def test_agreeing_idioms_that_contain_a_negation_word_are_agreement(spoken):
     assert classify_answer(spoken) is ConsentAnswer.YES
 
 
+def test_go_ahead_and_transfer_me_is_agreement_by_design():
+    assert classify_answer("go ahead and transfer me") is ConsentAnswer.YES
+
+
+def test_i_wouldnt_mind_is_treated_as_a_refusal_by_design_because_refusal_is_the_safe_side():
+    assert classify_answer("I wouldn\u2019t mind") is ConsentAnswer.NO
+
+
 def test_agreeing_idiom_together_with_a_refusal_is_never_agreement():
     assert classify_answer("no problem, don't record me") is ConsentAnswer.UNCLEAR
 

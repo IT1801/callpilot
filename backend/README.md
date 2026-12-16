@@ -17,6 +17,13 @@ uv run uvicorn callpilot.app:create_app --factory --port 8000   # or: uv run pyt
   `meera.iyer@novabank.example`.
 - Seeded "Calling as" customers: five fictional Nova Bank customers (`GET /api/demo/customers`).
 - `CALLPILOT_PROVIDERS=real` needs `SARVAM_API_KEY`.
+- The seeded customers have a date of birth, balance, transactions and EMI (see
+  `src/callpilot/banking/seed.py`). Seeding only runs on an empty database, so after pulling a schema
+  change delete the old SQLite file (`callpilot.db`) before starting.
+- With `CALLPILOT_PROVIDERS=fake` the language model is a keyword-driven stand-in
+  (`voice/fake_brain.py`), so typing into the demo-call text box plays the full flow: ask for the
+  balance, give a date of birth such as `12 April 1988` and the last 4 digits, then ask for
+  transactions, "more", or the EMI. Tests script it with `FakeLLMService(replies=[FakeToolCall(...), "text"])`.
 
 ## Checks
 
@@ -63,3 +70,16 @@ ticket is rejected with close code 1008.
   - `{"type":"playback_started","turn_id":N,"delay_ms":N}` when that turn's first audio plays
   - `{"type":"fake_utterance","text":"..."}` only when `fakeProviders` is true: simulates the caller speaking
 - Hang up by closing the socket.
+
+## Identity gating (Slice 3)
+
+- Only `verification.check` issues a `VerifiedCaller`; banking read functions take one as an argument.
+- `conversation/tools.py::tools_for(state)` decides which tools the model is offered. Before
+  verification: `collect_verification`, `request_human`, `decline_out_of_scope`. Account tools appear
+  only in `T1_VERIFIED`.
+- Every tool call goes through the catch-all handler to `conversation/tool_runner.py::run_tool`, which
+  checks the offered tools and `verification.policy.allows(action, tier)`. The customer always comes
+  from the call, never from model arguments.
+- Verification outcomes (asking for items, "couldn't make that out", verified, failed, decline,
+  connect to a person) are fixed wording from `conversation/lines.py`, spoken by code, not the model.
+- Audit event `verification.result` carries `result` (`passed`/`failed`) and `items_checked`, never values.

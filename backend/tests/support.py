@@ -133,3 +133,44 @@ def demo_call(demo_app, customer_id: str = "cust-aarav") -> Iterator[CallSocket]
         call = CallSocket(ws)
         call.wait_for_transcript(1)
         yield call
+
+
+AARAV_DATE_OF_BIRTH = "1988-04-12"
+AARAV_LAST_FOUR = "4821"
+DIYA_DATE_OF_BIRTH = "1991-09-23"
+DIYA_LAST_FOUR = "7364"
+
+
+class ToolBench:
+    """A call session plus the tool environment, driven without the voice pipeline."""
+
+    def __init__(self, engine, customer_id: str = "cust-aarav"):
+        from callpilot.conversation.session import CallSession
+        from callpilot.conversation.states import CallState
+        from callpilot.conversation.tool_types import ToolEnvironment
+
+        self.verification_results = []
+        self.masked_values = []
+        self.environment = ToolEnvironment(
+            engine,
+            self.verification_results.append,
+            lambda date_of_birth, last_four: self.masked_values.append((date_of_birth, last_four)),
+        )
+        self.session = CallSession("call-1", customer_id, state=CallState.T0_OPEN)
+
+    def run(self, name: str, **arguments):
+        from callpilot.conversation.tool_runner import run_tool
+
+        return run_tool(self.environment, self.session, name, arguments)
+
+    def verify(self, date_of_birth: str, last_four: str):
+        return self.run(
+            "collect_verification", date_of_birth=date_of_birth, account_last_four=last_four
+        )
+
+
+def verified_bench(engine, customer_id: str, date_of_birth: str, last_four: str) -> ToolBench:
+    bench = ToolBench(engine, customer_id)
+    outcome = bench.verify(date_of_birth, last_four)
+    assert outcome.result["status"] == "verified"
+    return bench

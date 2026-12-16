@@ -53,9 +53,9 @@ A customer starts a browser demo call, hears the recording disclosure and gives 
 - [x] Changing "Calling as" during a call is blocked with a visible reason
 - [x] The agent opens every call by speaking the consent wording above, word for word
 - [x] The demo call screen shows a live transcript where every bubble has a speaker label (Customer or CallPilot AI)
-- [ ] When the caller clearly says yes, the agent asks how it can help
-- [ ] When the caller's answer is unclear, the agent asks the consent question exactly once more
-- [ ] When the caller clearly says no, or the second answer is also unclear, the agent says it will connect them to a person, and nothing more from the AI part of the call is recorded or transcribed
+- [x] When the caller clearly says yes, the agent asks how it can help
+- [x] When the caller's answer is unclear, the agent asks the consent question exactly once more
+- [x] When the caller clearly says no, or the second answer is also unclear, the agent says it will connect them to a person, and nothing more from the AI part of the call is recorded or transcribed
 - [x] Every consent decision (agreed, refused, or refused after an unclear answer) is written to the audit trail with its IST time
 
 **Dashboard (supervisor side)**
@@ -63,7 +63,7 @@ A customer starts a browser demo call, hears the recording disclosure and gives 
 - [x] A failed sign-in shows one error message that doesn't say whether the email or the password was wrong
 - [x] The call list shows every call with customer name, masked account (`XXXX 4821`), IST start time, duration and status (LIVE, Completed, Consent refused, Abandoned)
 - [x] Opening a call shows its full transcript, with account numbers masked
-- [ ] Every agent turn stores its step timings (listening, deciding, speaking, network, total), and these can be retrieved for each call (charts are Phase 4)
+- [x] Every agent turn stores its step timings (listening, deciding, speaking, network, total), and these can be retrieved for each call (charts are Phase 4)
 
 ---
 
@@ -71,20 +71,20 @@ A customer starts a browser demo call, hears the recording disclosure and gives 
 
 The agent verifies the caller with date of birth plus the last 4 digits of the account number, then answers balance, recent transaction and EMI due date questions from the made-up Nova Bank data.
 
-- [ ] Before verification, the agent declines every account-specific question and offers to verify the caller
-- [ ] Before verification, the agent never confirms or denies that an account exists
-- [ ] The agent asks for date of birth and the last 4 digits of the account number, and collects both before checking either
-- [ ] When the agent can't make out an answer (as opposed to a wrong answer), it asks the caller to repeat it, and this doesn't count as a failure
-- [ ] When both items match, the agent tells the caller they are verified and the call shows tier T1 Basic
-- [ ] When either item doesn't match, the agent says it couldn't verify them and will connect them to a person, without saying which item was wrong
-- [ ] After a failed verification, the agent shares no account information for the rest of the call
-- [ ] Every verification result (passed or failed, which items were checked, the IST time) is written to the audit trail without the values the caller gave
-- [ ] The date of birth and digits the caller says are masked (`••••`) in the stored transcript
-- [ ] Once verified, the agent states the available balance in Indian Rupees from the customer's Nova Bank account
-- [ ] Once verified, the agent reads the last 3 transactions (date, description, amount, debit or credit) and offers to read up to 2 more
-- [ ] When the customer has fewer than 3 transactions, the agent reads the ones that exist, and when there are none, it says so
-- [ ] Once verified, the agent states the next EMI due date and amount, or says there is no EMI due when the customer has no active loan
-- [ ] For any question outside balance, transactions and EMI due date, the agent says it can't help with that and offers a human
+- [x] Before verification, the agent declines every account-specific question and offers to verify the caller
+- [x] Before verification, the agent never confirms or denies that an account exists
+- [x] The agent asks for date of birth and the last 4 digits of the account number, and collects both before checking either
+- [x] When the agent can't make out an answer (as opposed to a wrong answer), it asks the caller to repeat it, and this doesn't count as a failure
+- [x] When both items match, the agent tells the caller they are verified and the call shows tier T1 Basic
+- [x] When either item doesn't match, the agent says it couldn't verify them and will connect them to a person, without saying which item was wrong
+- [x] After a failed verification, the agent shares no account information for the rest of the call
+- [x] Every verification result (passed or failed, which items were checked, the IST time) is written to the audit trail without the values the caller gave
+- [x] The date of birth and digits the caller says are masked (`••••`) in the stored transcript
+- [x] Once verified, the agent states the available balance in Indian Rupees from the customer's Nova Bank account
+- [x] Once verified, the agent reads the last 3 transactions (date, description, amount, debit or credit) and offers to read up to 2 more
+- [x] When the customer has fewer than 3 transactions, the agent reads the ones that exist, and when there are none, it says so
+- [x] Once verified, the agent states the next EMI due date and amount, or says there is no EMI due when the customer has no active loan
+- [x] For any question outside balance, transactions and EMI due date, the agent says it can't help with that and offers a human
 
 ---
 

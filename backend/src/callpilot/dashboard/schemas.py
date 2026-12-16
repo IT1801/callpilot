@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from callpilot.conversation.models import CallStatus, ConsentRecord, Speaker, Tier
+from callpilot.escalation.models import EscalationReason, EscalationStatus
 
 
 class ApiModel(BaseModel):
@@ -56,3 +57,39 @@ class TicketRequest(ApiModel):
 
 class TicketOut(ApiModel):
     ticket: str
+
+
+class EscalationCard(ApiModel):
+    id: str
+    call_id: str
+    customer_name: str
+    masked_account: str
+    tier: Tier
+    reason: EscalationReason
+    reason_text: str
+    status: EscalationStatus
+    waiting_since: datetime
+    wait_seconds: int
+
+
+class VerificationTimelineEntryOut(ApiModel):
+    check: str
+    result: str
+    at_ist: str
+
+
+class HandoverTurnOut(ApiModel):
+    speaker: Speaker
+    text: str
+
+
+class HandoverSummaryOut(ApiModel):
+    ai_summary: str
+    verification_timeline: list[VerificationTimelineEntryOut]
+    agent_actions: list[str]
+    last_turns: list[HandoverTurnOut]
+    suggested_next_step: str
+
+
+class EscalationDetail(EscalationCard):
+    handover_summary: HandoverSummaryOut

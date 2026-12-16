@@ -1,0 +1,143 @@
+import asyncio
+import json
+from collections.abc import Awaitable, Callable
+
+from loguru import logger
+from openai import AsyncOpenAI, OpenAIError
+
+from callpilot.config import Settings
+from callpilot.conversation.masking import mask_account_numbers_in
+from callpilot.escalation.handover import HandoverContext, HandoverNarrative
+from callpilot.escalation.models import EscalationReason
+
+SUMMARY_MODEL = "sarvam-105b"
+SARVAM_CHAT_URL = "https://api.sarvam.ai/v2"
+SUMMARY_TIMEOUT_SECONDS = 8
+SUMMARY_MAX_TOKENS = 400
+
+Narrator = Callable[[HandoverContext], Awaitable[HandoverNarrative]]
+Completer = Callable[[str, str], Awaitable[str]]
+
+REASON_TEXTS = {
+    EscalationReason.HUMAN_REQUESTED: "The caller asked to speak to a person.",
+    EscalationReason.CONSENT_REFUSED: "The caller did not agree to the call being recorded.",
+    EscalationReason.VERIFICATION_FAILED: "The caller could not be verified.",
+    EscalationReason.UNRESOLVED: "The caller needs help the agent could not give.",
+}
+
+SUGGESTED_NEXT_STEPS = {
+    EscalationReason.HUMAN_REQUESTED: "Ask how you can help and carry on from what the agent covered.",
+    EscalationReason.CONSENT_REFUSED: (
+        "Tell the caller this part of the call is recorded, then ask how you can help."
+    ),
+    EscalationReason.VERIFICATION_FAILED: (
+        "Verify the caller yourself before sharing any account details."
+    ),
+    EscalationReason.UNRESOLVED: "Pick up the question the agent could not answer.",
+}
+
+SUMMARY_SYSTEM_PROMPT = (
+    "You write handover notes for a bank supervisor taking over a phone call from an AI agent. "
+    "Reply with only a JSON object with three string fields: "
+    '"reason" (one short sentence on why the call needs a person), '
+    '"summary" (2 to 3 sentences on what happened so far), '
+    '"next_step" (one sentence on what the supervisor should do first). '
+    "Never write account numbers, dates of birth or digits the caller said."
+)
+
+
+def template_narrative(context: HandoverContext) -> HandoverNarrative:
+    return HandoverNarrative(
+        reason_text=REASON_TEXTS[context.reason],
+        ai_summary=_template_summary(context),
+        suggested_next_step=SUGGESTED_NEXT_STEPS[context.reason],
+    )
+
+
+def _template_summary(context: HandoverContext) -> str:
+    covered = "; ".join(context.agent_actions) or "nothing yet"
+    return (
+        f"{REASON_TEXTS[context.reason]} Verification tier: {context.tier}. "
+        f"So far the agent did the following: {covered}."
+    )
+
+
+async def template_narrator(context: HandoverContext) -> HandoverNarrative:
+    return template_narrative(context)
+
+
+class ModelNarrator:
+    def __init__(self, complete: Completer, timeout_seconds: float = SUMMARY_TIMEOUT_SECONDS):
+        self._complete = complete
+        self._timeout_seconds = timeout_seconds
+
+    async def __call__(self, context: HandoverContext) -> HandoverNarrative:
+        try:
+            reply = await asyncio.wait_for(
+                self._complete(SUMMARY_SYSTEM_PROMPT, render_context(context)),
+                self._timeout_seconds,
+            )
+            return parse_narrative(reply)
+        except (TimeoutError, OpenAIError, ValueError, KeyError, TypeError) as error:
+            logger.warning(f"Handover summary fell back to the template: {type(error).__name__}")
+            return template_narrative(context)
+
+
+def render_context(context: HandoverContext) -> str:
+    timeline = [f"{e.check}: {e.result} at {e.at_ist}" for e in context.verification_timeline]
+    turns = [f"{turn.speaker}: {turn.text}" for turn in context.last_turns]
+    return "\n".join(
+        [
+            f"Why the call needs a person: {context.reason.value}",
+            f"Verification tier: {context.tier}",
+            "Verification checks: " + ("; ".join(timeline) or "none"),
+            "What the agent did: " + ("; ".join(context.agent_actions) or "nothing"),
+            "Last turns:",
+            *turns,
+        ]
+    )
+
+
+def parse_narrative(reply: str) -> HandoverNarrative:
+    body = reply.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+    fields = json.loads(body)
+    return HandoverNarrative(
+        reason_text=_clean(fields["reason"]),
+        ai_summary=_clean(fields["summary"]),
+        suggested_next_step=_clean(fields["next_step"]),
+    )
+
+
+def _clean(text: object) -> str:
+    cleaned = mask_account_numbers_in(str(text).strip())
+    if not cleaned:
+        raise ValueError("The summary had an empty field")
+    return cleaned
+
+
+def sarvam_completer(api_key: str) -> Completer:
+    client = AsyncOpenAI(
+        api_key=api_key,
+        base_url=SARVAM_CHAT_URL,
+        default_headers={"api-subscription-key": api_key},
+    )
+
+    async def complete(system_prompt: str, user_text: str) -> str:
+        response = await client.chat.completions.create(
+            model=SUMMARY_MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_text},
+            ],
+            max_tokens=SUMMARY_MAX_TOKENS,
+            extra_body={"reasoning_effort": "none"},
+        )
+        return response.choices[0].message.content or ""
+
+    return complete
+
+
+def build_narrator(settings: Settings) -> Narrator:
+    if settings.provider_mode == "fake" or not settings.sarvam_api_key:
+        return template_narrator
+    return ModelNarrator(sarvam_completer(settings.sarvam_api_key))

@@ -9,6 +9,7 @@ from pipecat.services.tts_service import TextAggregationMode, TTSService
 
 from callpilot.config import Settings
 from callpilot.voice.audio_format import WIRE_SAMPLE_RATE
+from callpilot.voice.fake_brain import demo_reply
 from callpilot.voice.fakes import FakeLLMService, FakeSTTService, FakeTTSService
 
 STT_MODEL = "saaras:v4"
@@ -27,7 +28,7 @@ class CallServices:
 
 def build_services(settings: Settings) -> CallServices:
     if settings.provider_mode == "fake":
-        return CallServices(FakeSTTService(), FakeLLMService(), FakeTTSService())
+        return CallServices(FakeSTTService(), FakeLLMService(brain=demo_reply), FakeTTSService())
     return _build_sarvam_services(_require_sarvam_key(settings))
 
 

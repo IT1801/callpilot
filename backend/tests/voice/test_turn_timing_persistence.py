@@ -187,3 +187,54 @@ def test_real_pipeline_always_supplies_the_turn_id_so_the_queue_fallback_is_neve
         wait_until(lambda: agent_timings(signed_in), "timings to be saved")
 
     assert fallback_uses == []
+
+
+def run_reply_that_starts_playing_before_the_model_finishes(demo_app, report_after_reply_saved):
+    demo_app.sign_in()
+    with demo_call(demo_app) as call:
+        let_pipeline_settle()
+        call.say("yes")
+        call.wait_for_transcript(3)
+        call.wait_for_message("turn_start")
+        call.send({"type": "playback_started", "turn_id": 1, "delay_ms": 11})
+        call.messages.clear()
+        call.say("what is my balance?")
+        started = call.wait_for_message("turn_start")
+        assert len(call.transcript) < 5, "reply must still be streaming when playback starts"
+        if report_after_reply_saved:
+            call.wait_for_transcript(5)
+        call.send({"type": "playback_started", "turn_id": started["turn_id"], "delay_ms": 77})
+        call.wait_for_transcript(5)
+        let_pipeline_settle()
+    return started["turn_id"], [
+        (text, t) for speaker, text, t in timings_by_turn(demo_app) if speaker == "ai"
+    ]
+
+
+def test_streamed_reply_keeps_its_own_timings_when_playback_started_before_it_was_saved(
+    make_demo_app,
+):
+    demo_app = make_demo_app(llm_end_delay_seconds=0.8)
+
+    turn_id, replies = run_reply_that_starts_playing_before_the_model_finishes(
+        demo_app, report_after_reply_saved=True
+    )
+
+    assert turn_id == 2
+    assert [t is not None for _, t in replies] == [False, True, True]
+    assert replies[1][1]["networkMs"] == 11
+    assert replies[2][0].startswith("I can't help with that here")
+    assert replies[2][1]["networkMs"] == 77
+    assert replies[2][1]["decidingMs"] is not None
+
+
+def test_streamed_reply_keeps_its_timings_when_the_playback_report_beats_the_saved_reply(
+    make_demo_app,
+):
+    demo_app = make_demo_app(llm_end_delay_seconds=0.8)
+
+    _, replies = run_reply_that_starts_playing_before_the_model_finishes(
+        demo_app, report_after_reply_saved=False
+    )
+
+    assert replies[2][1] is not None and replies[2][1]["networkMs"] == 77

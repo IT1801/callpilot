@@ -291,6 +291,98 @@ class TestTimingsMatchedByPlaybackTurn:
         assert desk.stored_turns() == []
 
 
+def agent_replies(desk: Setup) -> list[tuple[str, float | None]]:
+    return [(t.text, t.total_ms) for t in desk.stored_turns() if t.speaker is Speaker.AI]
+
+
+def caller_says(desk: Setup, text: str = "question") -> None:
+    desk.recorder.record_turn(desk.session, Speaker.CUSTOMER, text)
+
+
+def agent_replies_with(desk: Setup, text: str) -> None:
+    desk.recorder.record_turn(desk.session, Speaker.AI, text)
+
+
+class TestStreamingReplyStartsPlayingBeforeItIsSaved:
+    def test_two_rounds_where_playback_starts_before_each_reply_is_saved(self, desk):
+        for number, (word, total) in enumerate((("one", 900.0), ("two", 310.0)), start=1):
+            caller_says(desk)
+            desk.recorder.note_reply_started(number)
+            agent_replies_with(desk, f"Reply {word}")
+            desk.recorder.attach_timings(timings_for(number, total))
+
+        assert agent_replies(desk) == [("Reply one", 900.0), ("Reply two", 310.0)]
+
+    def test_rounds_can_mix_both_orders(self, desk):
+        caller_says(desk)
+        agent_replies_with(desk, "Reply one")
+        desk.recorder.note_reply_started(1)
+        desk.recorder.attach_timings(timings_for(1, 900.0))
+        caller_says(desk)
+        desk.recorder.note_reply_started(2)
+        agent_replies_with(desk, "Reply two")
+        desk.recorder.attach_timings(timings_for(2, 310.0))
+
+        assert agent_replies(desk) == [("Reply one", 900.0), ("Reply two", 310.0)]
+
+    def test_timings_are_kept_when_the_reply_is_saved_after_playback_was_reported(self, desk):
+        caller_says(desk)
+        desk.recorder.note_reply_started(1)
+
+        desk.recorder.attach_timings(timings_for(1, 900.0))
+        agent_replies_with(desk, "Reply one")
+
+        assert agent_replies(desk) == [("Reply one", 900.0)]
+
+    def test_playback_still_unmatched_when_the_caller_speaks_again_never_reaches_a_later_reply(
+        self, desk
+    ):
+        caller_says(desk)
+        desk.recorder.note_reply_started(1)
+        caller_says(desk, "wait")
+        agent_replies_with(desk, "Reply two")
+        desk.recorder.note_reply_started(2)
+
+        desk.recorder.attach_timings(timings_for(1, 111.0))
+        desk.recorder.attach_timings(timings_for(2, 222.0))
+
+        assert agent_replies(desk) == [("Reply two", 222.0)]
+
+    def test_reply_still_waiting_when_the_caller_speaks_again_does_not_take_a_later_playback(
+        self, desk
+    ):
+        caller_says(desk)
+        agent_replies_with(desk, "Reply one")
+        caller_says(desk, "wait")
+        desk.recorder.note_reply_started(1)
+        agent_replies_with(desk, "Reply two")
+
+        desk.recorder.attach_timings(timings_for(1, 111.0))
+
+        assert agent_replies(desk) == [("Reply one", None), ("Reply two", 111.0)]
+
+    def test_earliest_waiting_playback_is_paired_with_the_reply_when_two_are_waiting(self, desk):
+        caller_says(desk)
+        desk.recorder.note_reply_started(1)
+        desk.recorder.note_reply_started(2)
+        agent_replies_with(desk, "Reply one")
+
+        desk.recorder.attach_timings(timings_for(2, 222.0))
+        desk.recorder.attach_timings(timings_for(1, 111.0))
+
+        assert agent_replies(desk) == [("Reply one", 111.0)]
+
+    def test_playback_announced_with_nothing_to_pair_does_not_attach_to_the_opening_line(
+        self, desk
+    ):
+        desk.recorder.note_reply_started(1)
+        agent_replies_with(desk, "Welcome")
+
+        desk.recorder.attach_timings(timings_for(1, 111.0))
+
+        assert agent_replies(desk) == [("Welcome", None)]
+
+
 class TestConsentAuditTrail:
     @pytest.mark.parametrize(
         "step", [ConsentStep.AGREED, ConsentStep.REFUSED, ConsentStep.REFUSED_AFTER_UNCLEAR]

@@ -4,6 +4,8 @@ from enum import StrEnum
 
 from sqlmodel import Field, SQLModel
 
+from callpilot.verification.policy import Tier
+
 
 class Speaker(StrEnum):
     CUSTOMER = "customer"
@@ -16,11 +18,6 @@ class CallStatus(StrEnum):
     COMPLETED = "Completed"
     CONSENT_REFUSED = "Consent refused"
     ABANDONED = "Abandoned"
-
-
-class Tier(StrEnum):
-    T0 = "T0"
-    T1 = "T1"
 
 
 class ConsentRecord(StrEnum):
