@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CallPilot latency spike</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    label, select, button { font-size: 1rem; }
+    button { min-height: 44px; min-width: 44px; padding: 0 1rem; }
+    button:focus-visible, select:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+    #status { font-weight: 600; }
+    #log { font-family: ui-monospace, monospace; font-size: 0.875rem; white-space: pre-wrap; border: 1px solid #888; padding: 0.5rem; min-height: 6rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Latency spike</h1>
+    <p>Use headphones so the agent's voice does not feed back into the microphone. Ask: <strong id="question"></strong></p>
+    <p>
+      <label for="config">Configuration</label>
+      <select id="config"></select>
+    </p>
+    <p>
+      <button id="start" type="button">Start</button>
+      <button id="stop" type="button" disabled>Stop</button>
+    </p>
+    <p>Status: <span id="status" role="status">idle</span>. Turns completed this session: <span id="turn-count">0</span></p>
+    <h2>Log</h2>
+    <div id="log" aria-live="polite"></div>
+  </main>
+  <script type="module" src="/static/client.js"></script>
+</body>
+</html>

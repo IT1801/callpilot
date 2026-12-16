@@ -1,0 +1,40 @@
+[shared]
+question = "What are your branch timings?"
+answer = "Our branches are open from ten in the morning to four in the afternoon, Monday to Saturday."
+
+[defaults]
+description = "Sarvam STT with server-side speech detection, Sarvam LLM, Sarvam TTS, sentence aggregation"
+stt_model = "saaras:v4"
+llm_provider = "sarvam"
+llm_model = "sarvam-105b"
+llm_reasoning_effort = "none"
+tts_model = "bulbul:v3"
+tts_voice = "shubh"
+tts_aggregation = "sentence"
+filler_phrase = ""
+
+[configs.baseline]
+description = "Baseline: sarvam-105b with reasoning off"
+
+[configs.reasoning_default]
+description = "sarvam-105b with Sarvam's default reasoning"
+llm_reasoning_effort = ""
+
+[configs.conversations_model]
+description = "sarvam-105b-conversations (v1 API)"
+llm_model = "sarvam-105b-conversations"
+llm_reasoning_effort = ""
+
+[configs.tts_token_streaming]
+description = "Speaking before the full reply is ready: tokens streamed straight to TTS"
+tts_aggregation = "token"
+
+[configs.filler]
+description = "Filler phrase spoken as soon as the question is transcribed"
+filler_phrase = "Sure, one moment."
+
+[configs.fallback_llm]
+description = "Faster LLM provider: Groq-hosted model in place of the Sarvam LLM"
+llm_provider = "groq"
+llm_model = "openai/gpt-oss-20b"
+llm_reasoning_effort = "low"
