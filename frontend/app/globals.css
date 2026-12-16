@@ -1,0 +1,183 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* surfaces */
+  --background: #faf8f5;
+  --surface: #ffffff;
+  --surface-2: #f3f0eb;
+  --surface-3: #e9e4dc;
+  --border: #e3ded6;
+  --border-strong: #cfc8bd;
+  /* text */
+  --foreground: #1c1917;
+  --muted-foreground: #57534e;
+  /* brand roles */
+  --primary: #243247;
+  --primary-foreground: #ffffff;
+  --accent: #b4441f;
+  --accent-foreground: #ffffff;
+  --ring: #243247;
+  /* semantic statuses */
+  --status-live: #0e7490;
+  --status-success: #15803d;
+  --status-warning: #92400e;
+  --status-danger: #b91c1c;
+  --status-urgent: #be185d;
+  --status-info: #1d4ed8;
+  /* verification tiers */
+  --tier-t0: #475569;
+  --tier-t1: #1d4ed8;
+  --tier-t2: #0f766e;
+  /* shape + elevation */
+  --radius: 0.375rem;
+  --shadow-pop: 0 8px 24px rgb(28 25 23 / 0.12), 0 0 0 1px var(--border);
+
+  /* shadcn mapping */
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --muted: var(--surface-2);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--foreground);
+  --destructive: var(--status-danger);
+  --input: var(--border-strong);
+}
+
+.dark {
+  --background: #12110f;
+  --surface: #1b1917;
+  --surface-2: #25221f;
+  --surface-3: #302c28;
+  --border: #36322d;
+  --border-strong: #4a453f;
+  --foreground: #f3efe8;
+  --muted-foreground: #a8a096;
+  --primary: #ede8de;
+  --primary-foreground: #1b1917;
+  --accent: #f08a5d;
+  --accent-foreground: #1b1917;
+  --ring: #ede8de;
+  --status-live: #22d3ee;
+  --status-success: #4ade80;
+  --status-warning: #fbbf24;
+  --status-danger: #f87171;
+  --status-urgent: #f472b6;
+  --status-info: #60a5fa;
+  --tier-t0: #a8b0bc;
+  --tier-t1: #60a5fa;
+  --tier-t2: #2dd4bf;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px var(--border-strong);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-destructive: var(--destructive);
+  --color-live: var(--status-live);
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-danger: var(--status-danger);
+  --color-urgent: var(--status-urgent);
+  --color-info: var(--status-info);
+  --color-t0: var(--tier-t0);
+  --color-t1: var(--tier-t1);
+  --color-t2: var(--tier-t2);
+  --color-live-tint: color-mix(in oklab, var(--status-live) 10%, var(--surface));
+  --color-success-tint: color-mix(in oklab, var(--status-success) 10%, var(--surface));
+  --color-warning-tint: color-mix(in oklab, var(--status-warning) 10%, var(--surface));
+  --color-danger-tint: color-mix(in oklab, var(--status-danger) 10%, var(--surface));
+  --color-t0-tint: color-mix(in oklab, var(--tier-t0) 10%, var(--surface));
+  --color-t1-tint: color-mix(in oklab, var(--tier-t1) 10%, var(--surface));
+  --color-primary-tint: color-mix(in oklab, var(--primary) 8%, var(--surface));
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  --font-heading: var(--font-fraunces);
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono);
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-md: 1rem;
+  --text-md--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.875rem;
+
+  --animate-live-ring: live-ring 1.6s ease-out infinite;
+}
+
+@keyframes live-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply font-sans;
+    font-variant-numeric: tabular-nums;
+  }
+  body {
+    @apply bg-background text-foreground text-base;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-ring {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    background: transparent;
+    outline: 2px solid var(--status-live);
+  }
+  .animate-pulse {
+    animation: none;
+  }
+}

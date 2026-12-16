@@ -48,21 +48,21 @@ A throwaway experiment that answers one question: can the speech-to-text, langua
 A customer starts a browser demo call, hears the recording disclosure and gives or refuses consent. The call then appears in a signed-in supervisor's call list with its transcript.
 
 **Demo call (customer side)**
-- [ ] The demo call screen shows a "Calling as" selector listing fictional Nova Bank customers by name and masked phone number (`+91 ••••• 43210`)
-- [ ] "Start call" is disabled with a visible reason until a customer is chosen
-- [ ] Changing "Calling as" during a call is blocked with a visible reason
-- [ ] The agent opens every call by speaking the consent wording above, word for word
-- [ ] The demo call screen shows a live transcript where every bubble has a speaker label (Customer or CallPilot AI)
+- [x] The demo call screen shows a "Calling as" selector listing fictional Nova Bank customers by name and masked phone number (`+91 ••••• 43210`)
+- [x] "Start call" is disabled with a visible reason until a customer is chosen
+- [x] Changing "Calling as" during a call is blocked with a visible reason
+- [x] The agent opens every call by speaking the consent wording above, word for word
+- [x] The demo call screen shows a live transcript where every bubble has a speaker label (Customer or CallPilot AI)
 - [ ] When the caller clearly says yes, the agent asks how it can help
 - [ ] When the caller's answer is unclear, the agent asks the consent question exactly once more
 - [ ] When the caller clearly says no, or the second answer is also unclear, the agent says it will connect them to a person, and nothing more from the AI part of the call is recorded or transcribed
-- [ ] Every consent decision (agreed, refused, or refused after an unclear answer) is written to the audit trail with its IST time
+- [x] Every consent decision (agreed, refused, or refused after an unclear answer) is written to the audit trail with its IST time
 
 **Dashboard (supervisor side)**
-- [ ] A supervisor must sign in with email and password before seeing any dashboard screen
-- [ ] A failed sign-in shows one error message that doesn't say whether the email or the password was wrong
-- [ ] The call list shows every call with customer name, masked account (`XXXX 4821`), IST start time, duration and status (LIVE, Completed, Consent refused, Abandoned)
-- [ ] Opening a call shows its full transcript, with account numbers masked
+- [x] A supervisor must sign in with email and password before seeing any dashboard screen
+- [x] A failed sign-in shows one error message that doesn't say whether the email or the password was wrong
+- [x] The call list shows every call with customer name, masked account (`XXXX 4821`), IST start time, duration and status (LIVE, Completed, Consent refused, Abandoned)
+- [x] Opening a call shows its full transcript, with account numbers masked
 - [ ] Every agent turn stores its step timings (listening, deciding, speaking, network, total), and these can be retrieved for each call (charts are Phase 4)
 
 ---

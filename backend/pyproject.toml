@@ -1,0 +1,105 @@
+[project]
+name = "callpilot"
+version = "0.1.0"
+description = "CallPilot voice agent backend for Nova Bank"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "pipecat-ai[sarvam]==1.18.0",
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlmodel",
+    "python-dotenv",
+    "argon2-cffi",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "httpx",
+    "import-linter",
+    "ruff",
+    "pytest-timeout>=2.4.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/callpilot"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+timeout = 30
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+
+[tool.importlinter]
+root_package = "callpilot"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "access imports only its declared dependencies"
+type = "forbidden"
+source_modules = ["callpilot.access"]
+forbidden_modules = ["callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "audit imports only its declared dependencies"
+type = "forbidden"
+source_modules = ["callpilot.audit"]
+forbidden_modules = ["callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "banking imports only its declared dependencies"
+type = "forbidden"
+source_modules = ["callpilot.banking"]
+forbidden_modules = ["callpilot.access", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "consent imports only its declared dependencies"
+type = "forbidden"
+source_modules = ["callpilot.consent"]
+forbidden_modules = ["callpilot.access", "callpilot.banking", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "conversation imports only its declared dependencies"
+type = "forbidden"
+source_modules = ["callpilot.conversation"]
+forbidden_modules = ["callpilot.access", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "voice imports only its declared dependencies"
+type = "forbidden"
+source_modules = ["callpilot.voice"]
+forbidden_modules = ["callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.telephony", "callpilot.dashboard"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "telephony imports only its declared dependencies"
+type = "forbidden"
+source_modules = ["callpilot.telephony"]
+forbidden_modules = ["callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.dashboard"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Pipecat only in voice and telephony"
+type = "forbidden"
+source_modules = ["callpilot.access", "callpilot.audit", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.dashboard"]
+forbidden_modules = ["pipecat"]
+
+[[tool.importlinter.contracts]]
+name = "No circular dependencies between modules"
+type = "layers"
+layers = ["callpilot.dashboard", "callpilot.telephony", "callpilot.voice", "callpilot.conversation", "callpilot.banking | callpilot.consent | callpilot.audit | callpilot.access"]

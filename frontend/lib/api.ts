@@ -1,0 +1,45 @@
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const SIGN_IN_PATH = "/sign-in";
+
+type RequestOptions = {
+  method?: "GET" | "POST";
+  body?: unknown;
+  redirectOnUnauthorized?: boolean;
+};
+
+async function readErrorMessage(response: Response): Promise<string> {
+  const payload = await response.json().catch(() => null);
+  return typeof payload?.detail === "string" ? payload.detail : response.statusText;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = "GET", body, redirectOnUnauthorized = true } = options;
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (response.status === 401 && redirectOnUnauthorized) {
+    window.location.replace(SIGN_IN_PATH);
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, await readErrorMessage(response));
+  }
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+export function apiGet<T>(path: string): Promise<T> {
+  return request<T>(path);
+}
+
+export function apiPost<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+  return request<T>(path, { ...options, method: "POST", body });
+}

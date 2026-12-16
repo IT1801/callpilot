@@ -1,0 +1,44 @@
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+DEFAULT_ALLOWED_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
+
+ProviderMode = Literal["real", "fake"]
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    provider_mode: ProviderMode
+    sarvam_api_key: str | None
+    allowed_origins: tuple[str, ...]
+    cookie_secure: bool
+    session_ttl_hours: int
+    seed_password: str | None
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
+        env = os.environ if env is None else env
+        return cls(
+            database_url=env.get("CALLPILOT_DATABASE_URL", "sqlite:///./callpilot.db"),
+            provider_mode=_parse_provider_mode(env.get("CALLPILOT_PROVIDERS", "real")),
+            sarvam_api_key=env.get("SARVAM_API_KEY") or None,
+            allowed_origins=_parse_origins(env.get("CALLPILOT_ALLOWED_ORIGINS")),
+            cookie_secure=env.get("CALLPILOT_COOKIE_SECURE", "false").lower() == "true",
+            session_ttl_hours=int(env.get("CALLPILOT_SESSION_TTL_HOURS", "8")),
+            seed_password=env.get("CALLPILOT_SEED_PASSWORD") or None,
+        )
+
+
+def _parse_provider_mode(raw: str) -> ProviderMode:
+    if raw not in ("real", "fake"):
+        raise ValueError(f"CALLPILOT_PROVIDERS must be 'real' or 'fake', got '{raw}'")
+    return raw
+
+
+def _parse_origins(raw: str | None) -> tuple[str, ...]:
+    if not raw:
+        return DEFAULT_ALLOWED_ORIGINS
+    return tuple(origin.strip() for origin in raw.split(",") if origin.strip())

@@ -1,0 +1,133 @@
+from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
+from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
+from pipecat.frames.frames import (
+    Frame,
+    InputAudioRawFrame,
+    LLMFullResponseEndFrame,
+    LLMFullResponseStartFrame,
+    LLMMessagesTransformFrame,
+    LLMSetToolsFrame,
+    LLMTextFrame,
+    OutputTransportMessageUrgentFrame,
+    TranscriptionFrame,
+    TTSSpeakFrame,
+)
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+from pipecat.utils.types import NOT_GIVEN
+
+from callpilot.conversation.models import RecordedTurn, Speaker
+from callpilot.conversation.recorder import CallRecorder
+from callpilot.conversation.session import AskLLM, CallSession, Silent, SpeakExact
+from callpilot.conversation.tools import ToolSpec
+
+
+def to_tools_schema(tools: tuple[ToolSpec, ...]) -> ToolsSchema | object:
+    if not tools:
+        return NOT_GIVEN
+    return ToolsSchema(
+        standard_tools=[
+            FunctionSchema(
+                name=tool.name,
+                description=tool.description,
+                properties=tool.properties,
+                required=list(tool.required),
+            )
+            for tool in tools
+        ]
+    )
+
+
+def replace_system_prompt(prompt: str):
+    def transform(messages: list) -> list:
+        others = [message for message in messages if message.get("role") != "system"]
+        return [{"role": "system", "content": prompt}, *others]
+
+    return transform
+
+
+def transcript_message_frame(turn: RecordedTurn | None) -> list[Frame]:
+    if turn is None:
+        return []
+    return [OutputTransportMessageUrgentFrame(message=turn.as_client_message())]
+
+
+class AudioGate(FrameProcessor):
+    def __init__(self, session: CallSession):
+        super().__init__()
+        self._session = session
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
+        await super().process_frame(frame, direction)
+        if isinstance(frame, InputAudioRawFrame) and self._session.recording_closed:
+            return
+        await self.push_frame(frame, direction)
+
+
+class ConversationGate(FrameProcessor):
+    def __init__(self, session: CallSession, recorder: CallRecorder):
+        super().__init__()
+        self._session = session
+        self._recorder = recorder
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
+        await super().process_frame(frame, direction)
+        if not isinstance(frame, TranscriptionFrame):
+            await self.push_frame(frame, direction)
+            return
+        await self._handle_final_transcription(frame)
+
+    async def _handle_final_transcription(self, frame: TranscriptionFrame) -> None:
+        customer_turn = self._recorder.record_turn(self._session, Speaker.CUSTOMER, frame.text)
+        await self._push_all(transcript_message_frame(customer_turn))
+        reply = self._session.handle_utterance(frame.text)
+        if isinstance(reply, SpeakExact):
+            await self._speak_exact(reply)
+        elif isinstance(reply, AskLLM):
+            await self._ask_llm(reply, frame)
+        elif isinstance(reply, Silent):
+            return
+
+    async def _speak_exact(self, reply: SpeakExact) -> None:
+        if reply.consent is not None:
+            self._recorder.record_consent(reply.consent)
+        ai_turn = self._recorder.record_turn(self._session, Speaker.AI, reply.text)
+        if reply.ends_recording:
+            self._session.close_recording()
+        await self._push_all(transcript_message_frame(ai_turn))
+        await self.push_frame(TTSSpeakFrame(reply.text, append_to_context=False))
+
+    async def _ask_llm(self, reply: AskLLM, frame: TranscriptionFrame) -> None:
+        await self.push_frame(LLMSetToolsFrame(tools=to_tools_schema(reply.tools)))
+        await self.push_frame(LLMMessagesTransformFrame(replace_system_prompt(reply.system_prompt)))
+        await self.push_frame(frame)
+
+    async def _push_all(self, frames: list[Frame]) -> None:
+        for frame in frames:
+            await self.push_frame(frame)
+
+
+class AgentReplyRecorder(FrameProcessor):
+    def __init__(self, session: CallSession, recorder: CallRecorder):
+        super().__init__()
+        self._session = session
+        self._recorder = recorder
+        self._reply_parts: list[str] = []
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
+        await super().process_frame(frame, direction)
+        if isinstance(frame, LLMFullResponseStartFrame):
+            self._reply_parts = []
+        elif isinstance(frame, LLMTextFrame):
+            self._reply_parts.append(frame.text)
+        elif isinstance(frame, LLMFullResponseEndFrame):
+            await self._record_reply()
+        await self.push_frame(frame, direction)
+
+    async def _record_reply(self) -> None:
+        text = "".join(self._reply_parts).strip()
+        self._reply_parts = []
+        if not text:
+            return
+        turn = self._recorder.record_turn(self._session, Speaker.AI, text)
+        for frame in transcript_message_frame(turn):
+            await self.push_frame(frame)

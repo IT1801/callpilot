@@ -1,0 +1,93 @@
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from loguru import logger
+from sqlalchemy import Engine
+
+import callpilot.app as app_module
+from callpilot.app import create_app
+from callpilot.config import Settings
+from callpilot.db import create_db_engine
+from callpilot.voice.fakes import FakeLLMService, FakeTTSService
+from callpilot.voice.services import CallServices
+from tests.support import DEFAULT_ORIGIN, FakeClock, RecordingSTT
+
+SUPERVISOR_EMAIL = "priya.nair@novabank.example"
+SUPERVISOR_PASSWORD = "correct-horse-battery"
+
+
+@dataclass
+class DemoApp:
+    client: TestClient
+    settings: Settings
+    clock: FakeClock
+    engine: Engine
+    calls_services: list[CallServices] = field(default_factory=list)
+
+    @property
+    def services(self) -> CallServices:
+        return self.calls_services[-1]
+
+    def sign_in(self, email: str = SUPERVISOR_EMAIL, password: str = SUPERVISOR_PASSWORD) -> None:
+        response = self.client.post(
+            "/api/auth/sign-in", json={"email": email, "password": password}
+        )
+        assert response.status_code == 200, response.text
+
+
+def build_settings(tmp_path: Path, **overrides) -> Settings:
+    values = {
+        "database_url": f"sqlite:///{tmp_path / 'callpilot-test.db'}",
+        "provider_mode": "fake",
+        "sarvam_api_key": None,
+        "allowed_origins": (DEFAULT_ORIGIN,),
+        "cookie_secure": False,
+        "session_ttl_hours": 8,
+        "seed_password": SUPERVISOR_PASSWORD,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+@pytest.fixture(autouse=True)
+def restore_logging() -> Iterator[None]:
+    yield
+    logger.remove()
+
+
+@pytest.fixture
+def make_demo_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Builds the real app (fake providers, injected clock); call after capture fixtures."""
+    opened: list[TestClient] = []
+
+    def make(**setting_overrides) -> DemoApp:
+        settings = build_settings(tmp_path, **setting_overrides)
+        clock = FakeClock()
+        demo = DemoApp(
+            client=None,  # type: ignore[arg-type]
+            settings=settings,
+            clock=clock,
+            engine=create_db_engine(settings.database_url),
+        )
+
+        def recording_services(_settings: Settings) -> CallServices:
+            services = CallServices(RecordingSTT(), FakeLLMService(), FakeTTSService())
+            demo.calls_services.append(services)
+            return services
+
+        monkeypatch.setattr(app_module, "build_services", recording_services)
+        demo.client = TestClient(create_app(settings, clock))
+        opened.append(demo.client)
+        return demo
+
+    yield make
+    for client in opened:
+        client.close()
+
+
+@pytest.fixture
+def demo_app(make_demo_app) -> DemoApp:
+    return make_demo_app()
