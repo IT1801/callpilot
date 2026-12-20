@@ -2,6 +2,8 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 
+from loguru import logger
+
 KEEPALIVE_SECONDS = 15
 SUBSCRIBER_QUEUE_SIZE = 256
 
@@ -12,7 +14,9 @@ class EventHub:
 
     def publish(self, event: dict) -> None:
         for queue in self._subscribers:
-            if not queue.full():
+            if queue.full():
+                logger.warning(f"event dropped for a full subscriber queue: type={event['type']}")
+            else:
                 queue.put_nowait(event)
 
     async def stream(self) -> AsyncIterator[str]:

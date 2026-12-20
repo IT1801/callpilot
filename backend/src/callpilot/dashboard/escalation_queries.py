@@ -24,9 +24,14 @@ def list_inbox(db: Session, now: datetime) -> list[EscalationCard]:
         .join(Customer, Escalation.customer_id == Customer.id)
         .join(Account, Account.customer_id == Customer.id)
         .where(col(Escalation.status).in_(INBOX_STATUSES))
-        .order_by(Escalation.waiting_since, Escalation.id)
     )
-    return [_to_card(*row, now) for row in db.exec(statement)]
+    cards = [_to_card(*row, now) for row in db.exec(statement)]
+    return sorted(cards, key=_inbox_position)
+
+
+def _inbox_position(card: EscalationCard) -> tuple[bool, int, datetime, str]:
+    is_callback_needed = card.status is EscalationStatus.CALLBACK_NEEDED
+    return (is_callback_needed, -card.wait_seconds, card.waiting_since, card.id)
 
 
 def find_escalation_detail(
@@ -59,10 +64,22 @@ def _to_card(
         reason_text=escalation.reason_text,
         status=escalation.status,
         waiting_since=waiting_since,
-        wait_seconds=max(0, int((as_utc(now) - waiting_since).total_seconds())),
+        wait_seconds=_wait_seconds(escalation, waiting_since, now),
+        wait_stopped_at=_wait_stopped_at(escalation),
         taken_over_by=escalation.taken_over_by_name,
         taken_over_by_id=escalation.taken_over_by_id,
     )
+
+
+def _wait_stopped_at(escalation: Escalation) -> datetime | None:
+    if escalation.status is EscalationStatus.CALLBACK_NEEDED and escalation.wait_stopped_at:
+        return as_utc(escalation.wait_stopped_at)
+    return None
+
+
+def _wait_seconds(escalation: Escalation, waiting_since: datetime, now: datetime) -> int:
+    waited_until = _wait_stopped_at(escalation) or as_utc(now)
+    return max(0, int((waited_until - waiting_since).total_seconds()))
 
 
 def _to_summary(escalation: Escalation) -> HandoverSummaryOut:

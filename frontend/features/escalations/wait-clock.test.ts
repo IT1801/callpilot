@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { liveWaitSeconds, receiveNow } from "./wait-clock";
+import { liveWaitSeconds, receiveNow, waitReadout } from "./wait-clock";
 
 describe("live wait clock", () => {
   it("shows the server's wait when no time has passed since it was received", () => {
@@ -46,5 +46,25 @@ describe("receiving a response", () => {
 
   it("passes a failed request through without inventing a receipt", async () => {
     await expect(receiveNow(Promise.reject(new Error("offline")))).rejects.toThrow("offline");
+  });
+});
+
+describe("wait readout", () => {
+  it("counts up from receipt while a caller is still waiting", () => {
+    expect(waitReadout({ status: "waiting", waitSeconds: 134 }, 1_000, 6_000)).toEqual({ verb: "Waiting", seconds: 139 });
+  });
+
+  it("keeps counting up while a caller is on a live takeover", () => {
+    expect(waitReadout({ status: "taken_over", waitSeconds: 10 }, 0, 4_000)).toEqual({ verb: "Waiting", seconds: 14 });
+  });
+
+  it("freezes at the server's figure and says Waited once the caller has left", () => {
+    expect(waitReadout({ status: "callback_needed", waitSeconds: 134 }, 1_000, 61_000)).toEqual({ verb: "Waited", seconds: 134 });
+  });
+
+  it("reports the same wait however much later it is read for a callback", () => {
+    const subject = { status: "callback_needed", waitSeconds: 45 };
+
+    expect(waitReadout(subject, 0, 0).seconds).toBe(waitReadout(subject, 0, 3_600_000).seconds);
   });
 });

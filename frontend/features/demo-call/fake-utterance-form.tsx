@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function FakeUtteranceForm({ onSend }: { onSend: (text: string) => void }) {
+const CUSTOMER_LABEL = "Say as the customer (test mode, no microphone)";
+
+export function FakeUtteranceForm({ onSend, label = CUSTOMER_LABEL }: { onSend: (text: string) => void; label?: string }) {
   const [text, setText] = useState("");
 
   function submit(event: FormEvent) {
@@ -19,7 +21,7 @@ export function FakeUtteranceForm({ onSend }: { onSend: (text: string) => void }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-1.5">
-      <Label htmlFor="fake-utterance">Say as the customer (test mode, no microphone)</Label>
+      <Label htmlFor="fake-utterance">{label}</Label>
       <div className="flex gap-2">
         <Input
           id="fake-utterance"

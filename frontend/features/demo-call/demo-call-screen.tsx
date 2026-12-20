@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiGet } from "@/lib/api";
 import type { DemoConfig, DemoCustomer } from "@/lib/api-schemas";
+import { ThemeToggle } from "@/features/theme/theme-toggle";
 import { useRemoteData } from "@/lib/use-remote-data";
 import { CallingAsSelector } from "./calling-as-selector";
 import { getCallControls, isCallInProgress, type CallPhase } from "./call-controls";
@@ -92,6 +93,7 @@ export function DemoCallScreen() {
 
   return (
     <main className="mx-auto w-full max-w-md px-4 py-8">
+      <ThemeToggle className="mb-4 ml-auto flex w-fit [&_button]:size-11" />
       <h1 className="font-heading text-xl font-semibold">Nova Bank demo call</h1>
       <p className="mt-1 mb-6 text-sm text-muted-foreground">
         Pick a fictional customer and start a call with the CallPilot AI assistant.

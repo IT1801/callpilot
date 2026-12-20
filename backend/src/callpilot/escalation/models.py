@@ -38,6 +38,7 @@ class Escalation(SQLModel, table=True):
     status: EscalationStatus = Field(default=EscalationStatus.WAITING, index=True)
     tier: str
     waiting_since: datetime
+    wait_stopped_at: datetime | None = None
     reason_text: str
     ai_summary: str
     suggested_next_step: str

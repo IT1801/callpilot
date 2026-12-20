@@ -73,6 +73,13 @@ describe("dashboard shell navigation", () => {
     expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute("href", "#main");
   });
 
+  it("offers the menu button and the theme choice in the header", () => {
+    renderAt("/calls");
+
+    expect(screen.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Colour theme" })).toBeInTheDocument();
+  });
+
   it("shows the signed-in supervisor's name", async () => {
     renderAt("/calls");
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
+from loguru import logger
 from starlette.testclient import WebSocketTestSession
 
 from callpilot.voice.fakes import FakeSTTService
@@ -52,6 +53,13 @@ def wait_until(condition: Callable[[], bool], what: str, timeout: float = WAIT_S
         if time.monotonic() > deadline:
             raise AssertionError(f"Timed out waiting for {what}")
         time.sleep(0.02)
+
+
+def capture_logs(level: str = "DEBUG") -> list[str]:
+    """Collects every message logged from now on; call it after the app is built, which resets logging."""
+    messages: list[str] = []
+    logger.add(lambda message: messages.append(message.record["message"]), level=level)
+    return messages
 
 
 def let_pipeline_settle() -> None:

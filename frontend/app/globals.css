@@ -23,7 +23,7 @@
   --ring: #243247;
   /* semantic statuses */
   --status-live: #0e7490;
-  --status-success: #15803d;
+  --status-success: #14753a;
   --status-warning: #92400e;
   --status-danger: #b91c1c;
   --status-urgent: #be185d;
@@ -35,6 +35,7 @@
   /* shape + elevation */
   --radius: 0.375rem;
   --shadow-pop: 0 8px 24px rgb(28 25 23 / 0.12), 0 0 0 1px var(--border);
+  color-scheme: light;
 
   /* shadcn mapping */
   --card: var(--surface);
@@ -45,10 +46,12 @@
   --secondary: var(--surface-2);
   --secondary-foreground: var(--foreground);
   --destructive: var(--status-danger);
-  --input: var(--border-strong);
+  --input: #8a8378;
 }
 
 .dark {
+  color-scheme: dark;
+  --input: #716b62;
   --background: #12110f;
   --surface: #1b1917;
   --surface-2: #25221f;

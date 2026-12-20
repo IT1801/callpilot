@@ -12,6 +12,7 @@ wheels/
 .claude/*
 !.claude/BOUNDARIES.md
 !.claude/DESIGN.md
+/*/**/.claude/
 .env
 
 # Local SQLite database

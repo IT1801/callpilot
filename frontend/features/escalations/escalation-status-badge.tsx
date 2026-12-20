@@ -7,7 +7,7 @@ type BadgeTone = React.ComponentProps<typeof Badge>["tone"];
 
 type StatusStyle = { tone: BadgeTone; Icon: ComponentType<{ "aria-hidden": boolean }>; label: string };
 
-export const URGENCY_BAR_CLASS: Record<EscalationStatus, string> = {
+export const STATUS_BAR_CLASS: Record<EscalationStatus, string> = {
   waiting: "border-l-border-strong",
   callback_needed: "border-l-warning",
   taken_over: "border-l-live",

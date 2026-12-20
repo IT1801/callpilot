@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -5,10 +6,19 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from callpilot.access.sessions import SessionStore
+from callpilot.access.throttle import SignInThrottle, email_fingerprint
 from callpilot.access.users import User, UserDirectory
 
 SESSION_COOKIE = "callpilot_session"
 SIGN_IN_FAILED_MESSAGE = "Incorrect email or password."
+SIGN_IN_THROTTLED_MESSAGE = "Too many sign-in attempts. Try again in 15 minutes."
+UNKNOWN_CLIENT = "unknown"
+
+AuditRecorder = Callable[..., None]
+
+
+def _ignore_audit(kind: str, call_id: str | None = None, **details: str) -> None:
+    return None
 
 
 class SignInRequest(BaseModel):
@@ -41,14 +51,29 @@ def build_access_router(
     sessions: SessionStore,
     require_user: Authenticator,
     cookie_secure: bool,
+    throttle: SignInThrottle,
+    record_audit: AuditRecorder = _ignore_audit,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/auth", tags=["auth"])
 
     @router.post("/sign-in", response_model=UserOut)
-    def sign_in(body: SignInRequest, response: Response) -> User:
+    def sign_in(body: SignInRequest, request: Request, response: Response) -> User:
+        client = request.client.host if request.client else UNKNOWN_CLIENT
+        who = {"email_fingerprint": email_fingerprint(body.email), "client": client}
+        retry_after = throttle.retry_after_seconds(body.email, client)
+        if retry_after > 0:
+            record_audit("access.sign_in_throttled", **who)
+            raise HTTPException(
+                status_code=429,
+                detail=SIGN_IN_THROTTLED_MESSAGE,
+                headers={"Retry-After": str(retry_after)},
+            )
         user = directory.authenticate(body.email, body.password)
         if user is None:
+            throttle.record_failure(body.email, client)
+            record_audit("access.sign_in_failed", **who)
             raise HTTPException(status_code=401, detail=SIGN_IN_FAILED_MESSAGE)
+        throttle.reset_email(body.email)
         token = sessions.open(user.id)
         response.set_cookie(
             SESSION_COOKIE,

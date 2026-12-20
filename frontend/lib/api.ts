@@ -2,6 +2,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly body: unknown = null,
   ) {
     super(message);
   }
@@ -15,9 +16,9 @@ type RequestOptions = {
   redirectOnUnauthorized?: boolean;
 };
 
-async function readErrorMessage(response: Response): Promise<string> {
-  const payload = await response.json().catch(() => null);
-  return typeof payload?.detail === "string" ? payload.detail : response.statusText;
+function errorMessageFrom(payload: unknown, fallback: string): string {
+  const detail = (payload as { detail?: unknown } | null)?.detail;
+  return typeof detail === "string" ? detail : fallback;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -31,7 +32,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     window.location.replace(SIGN_IN_PATH);
   }
   if (!response.ok) {
-    throw new ApiError(response.status, await readErrorMessage(response));
+    const payload = await response.json().catch(() => null);
+    throw new ApiError(response.status, errorMessageFrom(payload, response.statusText), payload);
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }

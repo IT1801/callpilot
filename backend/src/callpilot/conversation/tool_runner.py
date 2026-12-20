@@ -16,6 +16,7 @@ from callpilot.conversation.verification_flow import handle_collect_verification
 from callpilot.verification.policy import Action, allows
 
 MAX_REFUSED_TOOL_CALLS_PER_TURN = 2
+UNKNOWN_TOOL = "unknown"
 
 ToolHandler = Callable[[ToolEnvironment, CallSession, Mapping], ToolOutcome]
 
@@ -34,12 +35,14 @@ def run_tool(
 ) -> ToolOutcome:
     handler = TOOL_HANDLERS.get(name)
     if handler is None or not _is_permitted(session, name):
-        return _refuse(session)
+        return _refuse(environment, session, name)
     session.note_agent_action(name)
     return handler(environment, session, arguments)
 
 
-def _refuse(session: CallSession) -> ToolOutcome:
+def _refuse(environment: ToolEnvironment, session: CallSession, name: str) -> ToolOutcome:
+    known_name = name if name in TOOL_HANDLERS else UNKNOWN_TOOL
+    environment.record_refusal(known_name, session.state.value)
     session.refused_tool_calls_this_turn += 1
     if session.refused_tool_calls_this_turn >= MAX_REFUSED_TOOL_CALLS_PER_TURN:
         session.note_person_offered()

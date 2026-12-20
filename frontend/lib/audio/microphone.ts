@@ -3,6 +3,8 @@ const WORKLET_NAME = "pcm-capture";
 
 export type StopMicrophone = () => void;
 
+export type StartMicrophone = (context: AudioContext, onChunk: (chunk: ArrayBuffer) => void) => Promise<StopMicrophone>;
+
 export async function startMicrophone(
   context: AudioContext,
   onChunk: (chunk: ArrayBuffer) => void,

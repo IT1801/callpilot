@@ -286,6 +286,20 @@ describe("the wait clock in the inbox", () => {
     expect(screen.getByText("Waiting 02:17")).toBeInTheDocument();
   });
 
+  it("does not tick a callback's wait while the supervisor watches", async () => {
+    serverHas([anEscalationCard({ status: "callback_needed", waitSeconds: 134 })]);
+    render(<EscalationInbox />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+
+    expect(screen.getByText("Waited 02:14")).toBeInTheDocument();
+  });
+
   it("starts the count again from the server's figure when the inbox is reloaded", async () => {
     await renderInboxWith(134);
     await act(async () => {

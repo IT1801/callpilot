@@ -71,6 +71,7 @@ class EscalationCard(ApiModel):
     status: EscalationStatus
     waiting_since: datetime
     wait_seconds: int
+    wait_stopped_at: datetime | None
     taken_over_by: str | None
     taken_over_by_id: int | None
 

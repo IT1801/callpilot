@@ -70,10 +70,8 @@ test("a new escalation appears without a refresh, is announced politely, and ope
   await expect(card).toContainText("Waiting");
   await expect(card).toContainText(/Waiting 0\d:\d\d/);
   await expect(card).toContainText("New");
-  await expect(supervisor.getByText("New escalation from Ishita Banerjee")).toHaveAttribute(
-    "aria-live",
-    "polite",
-  );
+  const arrivalAnnouncement = supervisor.getByRole("status").filter({ hasText: "New escalation from Ishita Banerjee" });
+  await expect(arrivalAnnouncement).toHaveAttribute("aria-live", "polite");
 
   await expect(supervisor.getByText(/urgent/i)).toHaveCount(0);
 
@@ -89,8 +87,7 @@ test("a new escalation appears without a refresh, is announced politely, and ope
   await expect(packet.getByText("I need to speak to a person")).toBeVisible();
   await expect(packet.getByRole("link", { name: "Open full transcript" })).toHaveAttribute("href", /\/calls\/[a-f0-9]+$/);
   await expect(packet.getByRole("heading", { name: "Suggested next step" })).toBeVisible();
-  await expect(packet.getByRole("button", { name: "Accept and take over" })).toBeDisabled();
-  await expect(packet.getByText("Taking over isn't available yet.")).toBeVisible();
+  await expect(packet.getByRole("button", { name: "Accept and take over" })).toBeEnabled();
   await expect(supervisor.locator("body")).not.toContainText("501200009918");
   await expect(card).not.toContainText("New");
 });

@@ -113,19 +113,19 @@ Every route to a human creates an escalation that appears in the supervisor's in
 
 The supervisor accepts the escalation and continues the call live by voice until they end it.
 
-- [ ] A supervisor can take over the selected escalation with the "Accept and take over" button or the `A` key
-- [ ] On accept, the supervisor hears the caller and the caller hears the supervisor through the browser microphone
-- [ ] On accept, the AI stops speaking and does not speak again for the rest of the call
-- [ ] After accepting, a confirmation toast offers Undo for 8 seconds, and Undo disconnects the supervisor, returns the caller to the hold message and returns the escalation to the inbox
-- [ ] When microphone permission is denied, the takeover doesn't start, an error explains why, and the escalation stays in the inbox
-- [ ] During a takeover, the transcript continues with every supervisor turn labelled "Supervisor"
-- [ ] For a consent-refusal escalation, the supervisor sees a visible reminder to tell the caller this part of the call is recorded, and the supervisor part is recorded and transcribed
-- [ ] When two supervisors accept the same escalation, the first one gets the call and the second sees "Already taken over by {name}"
-- [ ] A supervisor already in a takeover can't accept another escalation, and sees why
-- [ ] "Accept and take over" is unavailable on "Callback needed" escalations, with the reason "Caller has left the call"
-- [ ] When the supervisor ends the call, the call is marked Completed and the escalation is marked Resolved
-- [ ] When the caller hangs up during a takeover, the supervisor sees "Caller disconnected" and the call ends
-- [ ] Every takeover (supervisor, escalation, IST time) is written to the audit trail
+- [x] A supervisor can take over the selected escalation with the "Accept and take over" button or the `A` key
+- [x] On accept, the supervisor hears the caller and the caller hears the supervisor through the browser microphone
+- [x] On accept, the AI stops speaking and does not speak again for the rest of the call
+- [x] After accepting, a confirmation toast offers Undo for 8 seconds, and Undo disconnects the supervisor, returns the caller to the hold message and returns the escalation to the inbox
+- [x] When microphone permission is denied, the takeover doesn't start, an error explains why, and the escalation stays in the inbox
+- [x] During a takeover, the transcript continues with every supervisor turn labelled "Supervisor"
+- [x] For a consent-refusal escalation, the supervisor sees a visible reminder to tell the caller this part of the call is recorded, and the supervisor part is recorded and transcribed
+- [x] When two supervisors accept the same escalation, the first one gets the call and the second sees "Already taken over by {name}"
+- [x] A supervisor already in a takeover can't accept another escalation, and sees why
+- [x] "Accept and take over" is unavailable on "Callback needed" escalations, with the reason "Caller has left the call"
+- [x] When the supervisor ends the call, the call is marked Completed and the escalation is marked Resolved
+- [x] When the caller hangs up during a takeover, the supervisor sees "Caller disconnected" and the call ends
+- [x] Every takeover (supervisor, escalation, IST time) is written to the audit trail
 
 ---
 

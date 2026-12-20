@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
+from loguru import logger
 from sqlalchemy import Engine
 from sqlmodel import Session
 
@@ -116,6 +117,9 @@ class CallRecorder:
         if result.passed:
             self._mark_call_verified()
 
+    def record_tool_refusal(self, tool_name: str, call_state: str) -> None:
+        self._audit.record("tool.refused", self._call_id, tool=tool_name, call_state=call_state)
+
     def note_reply_started(self, playback_turn_id: int) -> None:
         if self._turns_awaiting_timings:
             self._pair_playback_with_reply(playback_turn_id, self._turns_awaiting_timings.popleft())
@@ -167,6 +171,7 @@ class CallRecorder:
                 call.status = CallStatus.COMPLETED if is_completed else CallStatus.ABANDONED
             db.add(call)
             db.commit()
+        logger.info(f"event=call.ended call_id={self._call_id}")
         self._publish({"type": "call.updated", "callId": self._call_id})
 
     def _mark_call_verified(self) -> None:
@@ -248,7 +253,7 @@ class CallDesk:
         self._audit = audit
         self._publish = publish
         self._handover_services = handover_services or HandoverServices(
-            EscalationService(engine, audit, publish), template_narrator, lambda: False
+            EscalationService(engine, audit, publish, clock), template_narrator, lambda: False
         )
         self._takeover_services = takeover_services or TakeoverServices(
             TakeoverService(engine, audit, publish), SupervisorPresence(lambda _token: False)
@@ -260,12 +265,14 @@ class CallDesk:
         with Session(self._engine) as db:
             db.add(call)
             db.commit()
+        logger.info(f"event=call.started call_id={call_id}")
         self._publish({"type": "call.updated", "callId": call_id})
         recorder = CallRecorder(call_id, self._engine, self._clock, self._audit, self._publish)
         environment = ToolEnvironment(
             self._engine,
             recorder.record_verification,
             recorder.mask_heard_values_in_last_customer_turn,
+            recorder.record_tool_refusal,
         )
         session = CallSession(call_id, customer_id)
         handover = HandoverFlow(

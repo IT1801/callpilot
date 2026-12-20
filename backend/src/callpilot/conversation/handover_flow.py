@@ -87,15 +87,27 @@ class HandoverFlow:
             self._abandon_call()
 
     async def _escalate(self, waiting_since: datetime) -> None:
-        context = collect_handover_context(self._engine, self._audit, self._session)
-        narrative = await self._narrate(context)
-        self._escalation_id = self._services.escalations.create(
-            self._session.call_id, self._session.customer_id, context, narrative, waiting_since
-        )
+        try:
+            self._escalation_id = await self._create_escalation(waiting_since)
+        except Exception as error:  # noqa: BLE001 - a caller must never be left on hold with no escalation
+            logger.error(
+                f"call_id={self._session.call_id} escalation failed: {type(error).__name__}"
+            )
+            self._pending_line = SpeakLine(
+                lines.CALLBACK_PROMISE, ends_call=True, abandons_call=True
+            )
+            return
         if self._services.has_free_supervisor():
             self._hold_deadline = waiting_since + HOLD_TIMEOUT
         else:
             self._take_callback_path(CallbackCause.NO_SUPERVISOR_FREE)
+
+    async def _create_escalation(self, waiting_since: datetime) -> str:
+        context = collect_handover_context(self._engine, self._audit, self._session)
+        narrative = await self._narrate(context)
+        return self._services.escalations.create(
+            self._session.call_id, self._session.customer_id, context, narrative, waiting_since
+        )
 
     async def _narrate(self, context: HandoverContext) -> HandoverNarrative:
         try:

@@ -9,10 +9,15 @@ import { Label } from "@/components/ui/label";
 import { ApiError, apiPost } from "@/lib/api";
 
 const CREDENTIALS_REJECTED_MESSAGE = "Incorrect email or password.";
+const TOO_MANY_ATTEMPTS_MESSAGE = "Too many sign-in attempts. Try again in 15 minutes.";
+const TOO_MANY_REQUESTS_STATUS = 429;
 const SERVICE_UNAVAILABLE_MESSAGE = "Couldn't reach the server. Try again.";
 const ERROR_ID = "sign-in-error";
 
 function toErrorMessage(failure: unknown): string {
+  if (failure instanceof ApiError && failure.status === TOO_MANY_REQUESTS_STATUS) {
+    return TOO_MANY_ATTEMPTS_MESSAGE;
+  }
   const isRejected =
     failure instanceof ApiError && failure.status >= 400 && failure.status < 500;
   return isRejected ? CREDENTIALS_REJECTED_MESSAGE : SERVICE_UNAVAILABLE_MESSAGE;

@@ -117,11 +117,57 @@ describe("sign-in form", () => {
     expect(apiPost).toHaveBeenCalledWith("/auth/sign-in", { email: "a@b.c", password: " pass word " }, expect.anything());
   });
 
-  it.each([400, 401, 422, 429])("shows the incorrect-credentials message for a %i response", async (status) => {
+  it.each([400, 401, 422])("shows the incorrect-credentials message for a %i response", async (status) => {
     apiPost.mockRejectedValue(new ApiError(status, "anything"));
     render(<SignInForm />);
 
     await submit("a@b.c", "wrong");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
+  });
+
+  it("tells the user to wait when sign-in is throttled, whatever the server's wording", async () => {
+    apiPost.mockRejectedValue(new ApiError(429, "anything"));
+    render(<SignInForm />);
+
+    await submit("a@b.c", "secret-pass");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Too many sign-in attempts. Try again in 15 minutes.");
+    expect(alert).not.toHaveTextContent("Incorrect email or password.");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("announces the throttle message in the same alert and links both fields to it", async () => {
+    apiPost.mockRejectedValue(new ApiError(429, "anything"));
+    render(<SignInForm />);
+
+    await submit("a@b.c", "secret-pass");
+
+    const alert = await screen.findByRole("alert");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    for (const field of [screen.getByLabelText("Email"), screen.getByLabelText("Password")]) {
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(field).toHaveAttribute("aria-describedby", alert.id);
+    }
+  });
+
+  it("keeps the form usable after being throttled so the user can try again later", async () => {
+    apiPost.mockRejectedValue(new ApiError(429, "anything"));
+    render(<SignInForm />);
+    await submit("a@b.c", "secret-pass");
+    await screen.findByRole("alert");
+
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  });
+
+  it("replaces the throttle message with the credentials message when the next attempt is rejected", async () => {
+    apiPost.mockRejectedValueOnce(new ApiError(429, "x")).mockRejectedValueOnce(new ApiError(401, "x"));
+    render(<SignInForm />);
+    await submit("a@b.c", "secret-pass");
+    await screen.findByText("Too many sign-in attempts. Try again in 15 minutes.");
+
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
   });

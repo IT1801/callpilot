@@ -1,8 +1,10 @@
 import asyncio
 
+from loguru import logger
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
     BotStoppedSpeakingFrame,
+    ErrorFrame,
     InterimTranscriptionFrame,
     ProposedUserStartedSpeakingFrame,
     TranscriptionFrame,
@@ -29,7 +31,7 @@ WATCH_TICK_SECONDS = 0.25
 
 
 class CallActivityObserver(BaseObserver):
-    """Tells the silence watch when the agent or the caller is speaking."""
+    """Tells the silence watch when the agent or the caller is speaking, and notes provider errors."""
 
     def __init__(self, session: CallSession, silence: SilenceWatch):
         super().__init__(observe_every_push=False)
@@ -44,6 +46,15 @@ class CallActivityObserver(BaseObserver):
             self._silence.agent_stopped_speaking(self._session.expects_caller_speech)
         elif isinstance(frame, CALLER_ACTIVITY_FRAMES):
             self._silence.caller_active()
+        elif isinstance(frame, ErrorFrame):
+            self._log_provider_error(frame, data.source)
+
+    def _log_provider_error(self, frame: ErrorFrame, source: object) -> None:
+        error_type = type(frame.exception).__name__ if frame.exception else "ErrorFrame"
+        step = type(frame.processor or source).__name__
+        logger.error(
+            f"call_id={self._session.call_id} provider error type={error_type} step={step}"
+        )
 
 
 async def watch_call(

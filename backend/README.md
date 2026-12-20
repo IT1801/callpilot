@@ -19,7 +19,8 @@ uv run uvicorn callpilot.app:create_app --factory --port 8000   # or: uv run pyt
 - `CALLPILOT_PROVIDERS=real` needs `SARVAM_API_KEY`.
 - The seeded customers have a date of birth, balance, transactions and EMI (see
   `src/callpilot/banking/seed.py`). Seeding only runs on an empty database, so after pulling a schema
-  change delete the old SQLite file (`callpilot.db`) before starting.
+  change delete the old SQLite file (`callpilot.db`) before starting. This round added
+  `escalation.wait_stopped_at`, so an existing `callpilot.db` must be deleted.
 - With `CALLPILOT_PROVIDERS=fake` the language model is a keyword-driven stand-in
   (`voice/fake_brain.py`), so typing into the demo-call text box plays the full flow: ask for the
   balance, give a date of birth such as `12 April 1988` and the last 4 digits, then ask for
@@ -37,17 +38,23 @@ uv run pytest
 
 | Method and path | Auth | Purpose |
 |---|---|---|
-| `POST /api/auth/sign-in` `{email, password}` | none | 200 sets the HttpOnly `callpilot_session` cookie; 401 `{detail: "Incorrect email or password."}` for any failure |
+| `POST /api/auth/sign-in` `{email, password}` | none | 200 sets the HttpOnly `callpilot_session` cookie; 401 `{detail: "Incorrect email or password."}` for any failure; 429 `{detail: "Too many sign-in attempts. Try again in 15 minutes."}` with a `Retry-After` header after 5 failures in 15 minutes for one email or 20 for one client address (a success resets that email's count) |
 | `POST /api/auth/sign-out` | cookie | 204, clears cookie |
 | `GET /api/auth/me` | cookie | current user, 401 when signed out |
 | `GET /api/calls` | cookie | call summaries, newest first |
 | `GET /api/calls/{id}` | cookie | summary plus `turns[]` with masked text and `timings` |
-| `GET /api/escalations` | cookie | inbox cards (waiting and callback needed), longest wait first |
+| `GET /api/escalations` | cookie | inbox cards: `waiting` first, then `callback_needed`, longest wait first within each group. Each card has `waitSeconds` and a nullable `waitStoppedAt`; for `callback_needed` the wait is frozen at `waitStoppedAt` |
 | `GET /api/escalations/{id}` | cookie | one card plus `handoverSummary`; 404 when unknown |
 | `GET /api/events` | cookie | Server-Sent Events stream; an open stream marks the supervisor as free |
 | `GET /api/demo/config` | none | `{fakeProviders}` |
 | `GET /api/demo/customers` | none | `[{id, name, maskedPhone}]` |
 | `POST /api/demo/tickets` `{customerId}` | none | `{ticket}`, valid 30 s, single use |
+
+### Sign-in throttle
+
+The client address comes from `request.client.host`. Behind a reverse proxy every request looks like
+it comes from the proxy, so run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy address>`
+to use the forwarded address instead. Failure counts are held in memory, so a restart clears them.
 
 ## SSE events (`/api/events`)
 
@@ -109,3 +116,33 @@ ticket is rejected with close code 1008.
 - Audit kinds: `escalation.created` (`escalation_id`, `reason`, `reason_text`) and
   `escalation.callback_needed` (`escalation_id`, `cause`: `no_supervisor_free`, `timed_out`, `caller_left`).
 - Tests can mark a supervisor free with `app.state.presence.dashboard_open(user_id, session_token)`.
+
+## Supervisor takeover (Slice 5)
+
+HTTP (cookie auth, camelCase). Refusals are `409 {code, message, takenOverBy}`; unknown escalation is 404.
+
+| Path | 200 body | 409 `code` |
+|---|---|---|
+| `POST /api/escalations/{id}/accept` | `{escalation, audioTicket, undoSeconds: 8, recordingReminder}` | `supervisor_in_takeover`, `already_taken_over` (with `takenOverBy`), `caller_left` (callback needed or call gone), `already_resolved` |
+| `POST /api/escalations/{id}/undo` | `{escalation}` (status `waiting`) | `undo_window_closed`, `not_your_takeover`, `caller_left` |
+| `POST /api/escalations/{id}/end-call` | `{escalation}` (status `resolved`; waits up to 5 s) | `not_your_takeover`, `caller_left` |
+
+`escalation` is the detail shape plus `takenOverBy` (name) and `takenOverById`.
+
+Supervisor audio: `ws://localhost:8000/ws/supervisor-call?ticket=<audioTicket>` (direct to the backend, Origin
+must be allowed, ticket single use, 30 s, bound to the accepting supervisor; bad ticket closes with 1008).
+Binary both ways is 16 kHz mono 16-bit PCM (caller to supervisor, supervisor mic to caller). Server text:
+`{"type":"connected"}`, `{"type":"released"}` (after undo), `{"type":"call_ended","cause":"supervisor_ended"|"caller_disconnected"|"supervisor_left"}`; each is followed by a server close. Browser text: `{"type":"fake_utterance","text":...}` (fake providers only).
+
+SSE `escalation.updated` gains `takenOverBy` (taken_over, resolved) and `cause` (resolved); statuses
+`taken_over`, `waiting` (undo), `resolved`. Supervisor turns arrive as `turn.added` and as `transcript`
+messages with `speaker: "supervisor"` on the caller socket.
+
+Rules: Undo works for 8 s after accept and only for the taker. It detaches and closes the supervisor socket,
+stops the supervisor speech-to-text, flushes queued audio, hands the call back to the hold state (recording
+closes again after a consent refusal), the caller hears "Thank you for waiting. I'm still connecting you to a
+person." and the 2-minute hold restarts. If the supervisor socket does not connect within 10 s of accept the
+takeover is undone the same way. Closing the supervisor socket without undo or end-call ends the call. Any
+takeover ends the call as `Completed` (even after a consent refusal) and the escalation as `resolved`.
+Audit kinds: `takeover.started`, `takeover.undone`, `takeover.ended` (`cause`). Delete the SQLite file after
+pulling: `escalation` gained `taken_over_by_id` and `taken_over_by_name`.

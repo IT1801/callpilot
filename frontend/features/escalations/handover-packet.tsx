@@ -1,23 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 import { TierBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { ApiError, apiGet } from "@/lib/api";
 import type { EscalationDetail } from "@/lib/api-schemas";
 import { formatDuration } from "@/lib/format";
+import { useReloadOnChange } from "@/lib/use-reload-on-change";
 import { useRemoteData } from "@/lib/use-remote-data";
 import { LoadingRows, PanelError } from "@/features/calls/panel-states";
+import { AcceptFooter } from "@/features/takeover/accept-footer";
+import type { TakeoverController } from "@/features/takeover/use-takeover";
 import { EscalationStatusBadge } from "./escalation-status-badge";
 import { AgentActions, AiSummary, LastTurns, PacketSection, VerificationTimeline } from "./packet-sections";
-import { liveWaitSeconds, receiveNow, type Received } from "./wait-clock";
-
-const TAKEOVER_BLOCKED_REASON = "Caller has left the call";
-const TAKEOVER_UNAVAILABLE_REASON = "Taking over isn't available yet.";
+import { receiveNow, waitReadout, type Received } from "./wait-clock";
 
 function PacketHeader({ escalation, receivedAtMs, nowMs }: { escalation: EscalationDetail; receivedAtMs: number; nowMs: number }) {
-  const waitSeconds = liveWaitSeconds(escalation.waitSeconds, receivedAtMs, nowMs);
+  const wait = waitReadout(escalation, receivedAtMs, nowMs);
   return (
     <header className="flex flex-col gap-2">
       <h2 className="font-heading text-lg font-semibold">{escalation.customerName}</h2>
@@ -25,28 +24,16 @@ function PacketHeader({ escalation, receivedAtMs, nowMs }: { escalation: Escalat
         <span className="font-mono">{escalation.maskedAccount}</span>
         <TierBadge tier={escalation.tier} />
         <EscalationStatusBadge status={escalation.status} />
-        <span className="font-mono">Waiting {formatDuration(waitSeconds * 1000)}</span>
+        <span className="font-mono">{wait.verb} {formatDuration(wait.seconds * 1000)}</span>
       </div>
       <p className="text-base">{escalation.reasonText}</p>
     </header>
   );
 }
 
-function TakeoverFooter({ status }: { status: EscalationDetail["status"] }) {
-  const reason = status === "callback_needed" ? TAKEOVER_BLOCKED_REASON : TAKEOVER_UNAVAILABLE_REASON;
-  return (
-    <footer className="sticky bottom-0 flex items-center gap-3 border-t border-border bg-surface p-3">
-      <Button disabled aria-describedby="takeover-reason">
-        Accept and take over
-      </Button>
-      <p id="takeover-reason" className="text-sm text-muted-foreground">
-        {reason}
-      </p>
-    </footer>
-  );
-}
+type PacketBodyProps = { received: Received<EscalationDetail>; nowMs: number; takeover: TakeoverController };
 
-function PacketBody({ received, nowMs }: { received: Received<EscalationDetail>; nowMs: number }) {
+function PacketBody({ received, nowMs, takeover }: PacketBodyProps) {
   const { payload: escalation, receivedAtMs } = received;
   const summary = escalation.handoverSummary;
   return (
@@ -70,7 +57,7 @@ function PacketBody({ received, nowMs }: { received: Received<EscalationDetail>;
           <p className="text-base">{summary.suggestedNextStep}</p>
         </PacketSection>
       </div>
-      <TakeoverFooter status={escalation.status} />
+      <AcceptFooter escalation={escalation} takeover={takeover} />
     </>
   );
 }
@@ -81,16 +68,9 @@ function errorMessageFor(error: Error): string {
     : "Couldn't load the handover summary";
 }
 
-function useReloadOnChange(token: number, reload: () => void) {
-  const tokenAtMount = useRef(token);
-  useEffect(() => {
-    if (token !== tokenAtMount.current) reload();
-  }, [token, reload]);
-}
+type HandoverPacketProps = { escalationId: string; refreshToken: number; nowMs: number; takeover: TakeoverController };
 
-type HandoverPacketProps = { escalationId: string; refreshToken: number; nowMs: number };
-
-export function HandoverPacket({ escalationId, refreshToken, nowMs }: HandoverPacketProps) {
+export function HandoverPacket({ escalationId, refreshToken, nowMs, takeover }: HandoverPacketProps) {
   const loadDetail = useCallback(
     () => receiveNow(apiGet<EscalationDetail>(`/escalations/${escalationId}`)),
     [escalationId],
@@ -102,7 +82,7 @@ export function HandoverPacket({ escalationId, refreshToken, nowMs }: HandoverPa
     <div aria-label="Handover summary" role="region" className="flex min-h-full flex-col">
       {isLoading ? <LoadingRows /> : null}
       {!isLoading && error && !received ? <PanelError message={errorMessageFor(error)} onRetry={reload} /> : null}
-      {received ? <PacketBody received={received} nowMs={nowMs} /> : null}
+      {received ? <PacketBody received={received} nowMs={nowMs} takeover={takeover} /> : null}
     </div>
   );
 }

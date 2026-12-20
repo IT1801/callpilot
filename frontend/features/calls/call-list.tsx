@@ -27,7 +27,7 @@ function CallTable({ calls }: { calls: CallSummary[] }) {
   const hasLiveCall = calls.some((call) => call.status === "LIVE");
   const nowMs = useNow(hasLiveCall);
   return (
-    <table className="w-full">
+    <table className="w-full max-md:block">
       <thead className="max-md:sr-only">
         <tr className="h-8 bg-surface-2 text-left">
           {COLUMN_LABELS.map((label) => (
@@ -41,7 +41,7 @@ function CallTable({ calls }: { calls: CallSummary[] }) {
           ))}
         </tr>
       </thead>
-      <tbody className="max-md:block">
+      <tbody className="max-md:flex max-md:flex-col max-md:gap-2 max-md:p-2">
         {calls.map((call) => (
           <CallRow key={call.id} call={call} nowMs={nowMs} />
         ))}

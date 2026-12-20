@@ -6,6 +6,7 @@ from loguru import logger
 
 from callpilot.access.routes import Authenticator, build_access_router
 from callpilot.access.sessions import SessionStore
+from callpilot.access.throttle import SignInThrottle
 from callpilot.access.tickets import TicketStore
 from callpilot.access.users import UserDirectory, seed_supervisors
 from callpilot.audit.trail import AuditTrail
@@ -26,6 +27,7 @@ from callpilot.db import create_db_engine, create_tables
 from callpilot.escalation.presence import SupervisorPresence
 from callpilot.escalation.service import EscalationService
 from callpilot.escalation.takeover import TakeoverService
+from callpilot.log_privacy import redact_pipecat_content
 from callpilot.telephony.bridge import supervisor_line_subject
 from callpilot.telephony.demo_call import build_demo_call_router
 from callpilot.telephony.live_calls import LiveCalls
@@ -37,7 +39,13 @@ PIPECAT_LOG_LEVEL = "INFO"
 
 def configure_logging() -> None:
     logger.remove()
-    logger.add(sys.stderr, level=PIPECAT_LOG_LEVEL)
+    logger.add(
+        sys.stderr,
+        level=PIPECAT_LOG_LEVEL,
+        filter=redact_pipecat_content,
+        diagnose=False,
+        backtrace=False,
+    )
 
 
 def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> FastAPI:
@@ -58,7 +66,7 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
     require_user = Authenticator(directory, sessions)
     presence = SupervisorPresence(lambda token: sessions.resolve_user_id(token) is not None)
     handover_services = HandoverServices(
-        EscalationService(engine, audit, hub.publish),
+        EscalationService(engine, audit, hub.publish, clock),
         build_narrator(settings),
         presence.has_free_supervisor,
     )
@@ -80,7 +88,14 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
     app = FastAPI(title="CallPilot")
     app.state.presence = presence
     app.include_router(
-        build_access_router(directory, sessions, require_user, settings.cookie_secure)
+        build_access_router(
+            directory,
+            sessions,
+            require_user,
+            settings.cookie_secure,
+            SignInThrottle(clock),
+            audit.record,
+        )
     )
     app.include_router(build_dashboard_router(engine, hub, require_user, presence))
     app.include_router(build_escalation_router(engine, clock, require_user))

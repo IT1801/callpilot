@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import type { EscalationDetail } from "@/lib/api-schemas";
+import { aTakeoverController } from "@/features/takeover/takeover-fixtures";
 import { anEscalationDetail } from "./escalation-fixtures";
 import { HandoverPacket } from "./handover-packet";
 
@@ -14,7 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 
 async function renderPacket(detail: EscalationDetail = anEscalationDetail(), props: { nowMs?: number } = {}) {
   apiGet.mockResolvedValue(detail);
-  const view = render(<HandoverPacket escalationId={detail.id} refreshToken={0} nowMs={props.nowMs ?? Date.now()} />);
+  const view = render(<HandoverPacket escalationId={detail.id} refreshToken={0} nowMs={props.nowMs ?? Date.now()} takeover={aTakeoverController()} />);
   await screen.findByRole("heading", { name: detail.customerName });
   return view;
 }
@@ -49,9 +50,20 @@ describe("handover packet", () => {
     const view = await renderPacket(anEscalationDetail({ waitSeconds: 134 }), { nowMs: 1_000_000 });
     expect(screen.getByText("Waiting 02:14")).toBeInTheDocument();
 
-    view.rerender(<HandoverPacket escalationId="esc-1" refreshToken={0} nowMs={1_006_000} />);
+    view.rerender(<HandoverPacket escalationId="esc-1" refreshToken={0} nowMs={1_006_000} takeover={aTakeoverController()} />);
 
     expect(screen.getByText("Waiting 02:20")).toBeInTheDocument();
+  });
+
+  it("shows a callback's wait as Waited and does not tick it up", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const view = await renderPacket(anEscalationDetail({ status: "callback_needed", waitSeconds: 134 }), { nowMs: 1_000_000 });
+    expect(screen.getByText("Waited 02:14")).toBeInTheDocument();
+
+    view.rerender(<HandoverPacket escalationId="esc-1" refreshToken={0} nowMs={1_600_000} takeover={aTakeoverController()} />);
+
+    expect(screen.getByText("Waited 02:14")).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting/)).not.toBeInTheDocument();
   });
 
   it("labels the AI summary as written by CallPilot AI", async () => {
@@ -78,12 +90,10 @@ describe("handover packet", () => {
     expect(screen.getByRole("link", { name: "Open full transcript" })).toHaveAttribute("href", "/calls/call-77");
   });
 
-  it("says why Accept and take over is unavailable while the caller waits", async () => {
+  it("offers Accept and take over while the caller waits", async () => {
     await renderPacket(anEscalationDetail({ status: "waiting" }));
 
-    const accept = screen.getByRole("button", { name: "Accept and take over" });
-    expect(accept).toBeDisabled();
-    expect(accept).toHaveAccessibleDescription("Taking over isn't available yet.");
+    expect(screen.getByRole("button", { name: "Accept and take over" })).toBeEnabled();
   });
 
   it("says the caller has left the call when a callback is needed", async () => {
@@ -109,7 +119,7 @@ describe("handover packet", () => {
   it("says the escalation was not found when the server returns 404", async () => {
     apiGet.mockRejectedValue(new ApiError(404, "Escalation not found."));
 
-    render(<HandoverPacket escalationId="gone" refreshToken={0} nowMs={0} />);
+    render(<HandoverPacket escalationId="gone" refreshToken={0} nowMs={0} takeover={aTakeoverController()} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Escalation not found");
   });
@@ -117,7 +127,7 @@ describe("handover packet", () => {
   it("offers a retry when the summary cannot be loaded, and loads it again", async () => {
     apiGet.mockRejectedValueOnce(new ApiError(500, "boom"));
     apiGet.mockResolvedValue(anEscalationDetail());
-    render(<HandoverPacket escalationId="esc-1" refreshToken={0} nowMs={0} />);
+    render(<HandoverPacket escalationId="esc-1" refreshToken={0} nowMs={0} takeover={aTakeoverController()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the handover summary");
 
     screen.getByRole("button", { name: "Retry" }).click();
@@ -129,7 +139,7 @@ describe("handover packet", () => {
     const view = await renderPacket(anEscalationDetail({ status: "waiting" }));
     apiGet.mockResolvedValue(anEscalationDetail({ status: "callback_needed" }));
 
-    view.rerender(<HandoverPacket escalationId="esc-1" refreshToken={1} nowMs={Date.now()} />);
+    view.rerender(<HandoverPacket escalationId="esc-1" refreshToken={1} nowMs={Date.now()} takeover={aTakeoverController()} />);
 
     await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole("button", { name: "Accept and take over" })).toHaveAccessibleDescription(

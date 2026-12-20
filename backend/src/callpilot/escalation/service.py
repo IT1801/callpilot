@@ -7,7 +7,7 @@ from sqlmodel import Session
 
 from callpilot.audit.trail import AuditTrail
 from callpilot.banking import accounts
-from callpilot.clock import as_utc
+from callpilot.clock import Clock, as_utc, utc_now
 from callpilot.escalation.handover import HandoverContext, HandoverNarrative, stored_handover
 from callpilot.escalation.models import CallbackCause, Escalation, EscalationStatus
 
@@ -15,10 +15,17 @@ EscalationPublisher = Callable[[dict], None]
 
 
 class EscalationService:
-    def __init__(self, engine: Engine, audit: AuditTrail, publish: EscalationPublisher):
+    def __init__(
+        self,
+        engine: Engine,
+        audit: AuditTrail,
+        publish: EscalationPublisher,
+        clock: Clock = utc_now,
+    ):
         self._engine = engine
         self._audit = audit
         self._publish = publish
+        self._clock = clock
 
     def create(
         self,
@@ -71,7 +78,10 @@ class EscalationService:
                 .where(
                     Escalation.id == escalation_id, Escalation.status == EscalationStatus.WAITING
                 )
-                .values(status=EscalationStatus.CALLBACK_NEEDED)
+                .values(
+                    status=EscalationStatus.CALLBACK_NEEDED,
+                    wait_stopped_at=as_utc(self._clock()),
+                )
             ).rowcount
             db.commit()
         if not changed:

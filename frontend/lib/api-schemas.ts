@@ -18,3 +18,7 @@ export type EscalationStatus = Schemas["EscalationStatus"];
 export type HandoverSummary = Schemas["HandoverSummaryOut"];
 export type HandoverTurn = Schemas["HandoverTurnOut"];
 export type VerificationTimelineEntry = Schemas["VerificationTimelineEntryOut"];
+export type TakeoverStarted = Schemas["TakeoverStartedOut"];
+export type TakeoverRefusal = Schemas["TakeoverRefusal"];
+export type TakeoverRefusalCode = Schemas["TakeoverRefusalCode"];
+export type EscalationOutcome = Schemas["EscalationOut"];

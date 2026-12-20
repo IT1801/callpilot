@@ -82,6 +82,20 @@ describe("escalation card", () => {
     expect(screen.getByText("Waiting 00:05")).toBeInTheDocument();
   });
 
+  it("shows a callback as the time the caller waited, frozen however long ago it was received", () => {
+    renderCard(anEscalationCard({ status: "callback_needed", waitSeconds: 134 }), { receivedAtMs: 10_000, nowMs: 3_610_000 });
+
+    expect(screen.getByText("Waited 02:14")).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting/)).not.toBeInTheDocument();
+  });
+
+  it("says Waiting, not Waited, for a caller who is still on the line", () => {
+    renderCard(anEscalationCard({ status: "waiting", waitSeconds: 134 }));
+
+    expect(screen.getByText("Waiting 02:14")).toBeInTheDocument();
+    expect(screen.queryByText(/Waited/)).not.toBeInTheDocument();
+  });
+
   it("flags a newly arrived escalation as New", () => {
     renderCard(anEscalationCard(), { isNew: true });
 

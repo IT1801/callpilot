@@ -23,6 +23,7 @@ CARD_KEYS = {
     "status",
     "waitingSince",
     "waitSeconds",
+    "waitStoppedAt",
     "takenOverBy",
     "takenOverById",
 }
@@ -117,14 +118,14 @@ def test_the_longest_waiting_escalation_comes_first(demo_app):
     assert inbox_ids(demo_app) == ["longest", "middle", "short"]
 
 
-def test_callback_needed_escalations_are_sorted_among_the_waiting_ones_by_wait_time(demo_app):
+def test_waiting_escalations_come_before_callback_needed_ones(demo_app):
     demo_app.sign_in()
     add_escalation(demo_app, "waiting-newer", waiting_for_seconds=10)
     add_escalation(
         demo_app, "callback-older", waiting_for_seconds=900, status=EscalationStatus.CALLBACK_NEEDED
     )
 
-    assert inbox_ids(demo_app) == ["callback-older", "waiting-newer"]
+    assert inbox_ids(demo_app) == ["waiting-newer", "callback-older"]
 
 
 def test_escalations_that_started_waiting_at_the_same_moment_keep_a_stable_order(demo_app):

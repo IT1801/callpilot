@@ -78,7 +78,12 @@ class LiveCall:
         if not self.line.is_attached(connection):
             return
         self.line.detach_supervisor()
-        await self._stop_listener()
+        try:
+            await self._stop_listener()
+        finally:
+            await self._hang_up_after_supervisor_left()
+
+    async def _hang_up_after_supervisor_left(self) -> None:
         if self.call.takeover.is_active:
             self.call.takeover.note_ended_by(TakeoverEnd.SUPERVISOR_LEFT)
             await self.line.hang_up()

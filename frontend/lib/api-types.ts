@@ -140,6 +140,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/escalations/{escalation_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept */
+        post: operations["accept_api_escalations__escalation_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/escalations/{escalation_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo */
+        post: operations["undo_api_escalations__escalation_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/escalations/{escalation_id}/end-call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End Call */
+        post: operations["end_call_api_escalations__escalation_id__end_call_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demo/config": {
         parameters: {
             query?: never;
@@ -281,6 +332,12 @@ export interface components {
             waitingSince: string;
             /** Waitseconds */
             waitSeconds: number;
+            /** Waitstoppedat */
+            waitStoppedAt: string | null;
+            /** Takenoverby */
+            takenOverBy: string | null;
+            /** Takenoverbyid */
+            takenOverById: number | null;
         };
         /** EscalationDetail */
         EscalationDetail: {
@@ -304,7 +361,17 @@ export interface components {
             waitingSince: string;
             /** Waitseconds */
             waitSeconds: number;
+            /** Waitstoppedat */
+            waitStoppedAt: string | null;
+            /** Takenoverby */
+            takenOverBy: string | null;
+            /** Takenoverbyid */
+            takenOverById: number | null;
             handoverSummary: components["schemas"]["HandoverSummaryOut"];
+        };
+        /** EscalationOut */
+        EscalationOut: {
+            escalation: components["schemas"]["EscalationDetail"];
         };
         /**
          * EscalationReason
@@ -364,6 +431,29 @@ export interface components {
             networkMs: number;
             /** Totalms */
             totalMs: number;
+        };
+        /** TakeoverRefusal */
+        TakeoverRefusal: {
+            code: components["schemas"]["TakeoverRefusalCode"];
+            /** Message */
+            message: string;
+            /** Takenoverby */
+            takenOverBy?: string | null;
+        };
+        /**
+         * TakeoverRefusalCode
+         * @enum {string}
+         */
+        TakeoverRefusalCode: "already_taken_over" | "supervisor_in_takeover" | "caller_left" | "already_resolved" | "not_your_takeover" | "undo_window_closed";
+        /** TakeoverStartedOut */
+        TakeoverStartedOut: {
+            escalation: components["schemas"]["EscalationDetail"];
+            /** Audioticket */
+            audioTicket: string;
+            /** Undoseconds */
+            undoSeconds: number;
+            /** Recordingreminder */
+            recordingReminder: boolean;
         };
         /** TicketOut */
         TicketOut: {
@@ -609,6 +699,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EscalationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_api_escalations__escalation_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                escalation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeoverStartedOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeoverRefusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_api_escalations__escalation_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                escalation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeoverRefusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_call_api_escalations__escalation_id__end_call_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                escalation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeoverRefusal"];
                 };
             };
             /** @description Validation Error */

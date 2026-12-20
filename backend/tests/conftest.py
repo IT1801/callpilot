@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -109,6 +109,21 @@ def make_demo_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     yield make
     for client in opened:
         client.close()
+
+
+@pytest.fixture
+def make_shared_loop_app(make_demo_app):
+    """Like make_demo_app, but every socket and request shares one event loop (needed when two
+    sockets talk to the same call)."""
+    stack = ExitStack()
+
+    def make(**kwargs) -> DemoApp:
+        demo = make_demo_app(**kwargs)
+        stack.enter_context(demo.client)
+        return demo
+
+    yield make
+    stack.close()
 
 
 @pytest.fixture

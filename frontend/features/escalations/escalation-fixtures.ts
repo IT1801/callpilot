@@ -12,6 +12,9 @@ export function anEscalationCard(overrides: Partial<EscalationCard> = {}): Escal
     status: "waiting",
     waitingSince: "2020-01-01T00:00:00Z",
     waitSeconds: 134,
+    waitStoppedAt: null,
+    takenOverBy: null,
+    takenOverById: null,
     ...overrides,
   };
 }

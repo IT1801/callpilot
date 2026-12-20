@@ -1,3 +1,4 @@
+import { openSocket } from "@/lib/audio/open-socket";
 import { createPcmPlayer } from "@/lib/audio/pcm-player";
 import type { StopMicrophone } from "@/lib/audio/microphone";
 import type { TranscriptLine } from "@/components/transcript";
@@ -19,16 +20,6 @@ export type DemoCallHandle = {
   hangUp: () => void;
   sendFakeUtterance: (text: string) => void;
 };
-
-function openSocket(url: string, createSocket: (url: string) => WebSocket): Promise<WebSocket> {
-  const socket = createSocket(url);
-  socket.binaryType = "arraybuffer";
-  return new Promise((resolve, reject) => {
-    socket.onopen = () => resolve(socket);
-    socket.onerror = () => reject(new Error("Call connection failed"));
-    socket.onclose = () => reject(new Error("Call connection closed"));
-  });
-}
 
 function sender(socket: WebSocket) {
   return (message: ClientMessage) => {

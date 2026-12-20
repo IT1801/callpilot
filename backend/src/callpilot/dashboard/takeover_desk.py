@@ -1,3 +1,5 @@
+import asyncio
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
@@ -84,16 +86,18 @@ class TakeoverDesk:
         self._presence = presence
         self._live_calls = live_calls
         self._issue_supervisor_ticket = issue_supervisor_ticket
+        self._accept_locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def accept(
         self, escalation_id: str, supervisor: Supervisor
     ) -> TakeoverStarted | Refused | EscalationNotFound:
-        if self._presence.is_in_takeover(supervisor.user_id):
-            return refused(TakeoverRefusalCode.SUPERVISOR_IN_TAKEOVER)
-        live = self._live_call_of(escalation_id)
-        if isinstance(live, (Refused, EscalationNotFound)):
-            return live
-        return await self._accept_on_live_call(escalation_id, supervisor, live)
+        async with self._accept_locks[supervisor.user_id]:
+            if self._presence.is_in_takeover(supervisor.user_id):
+                return refused(TakeoverRefusalCode.SUPERVISOR_IN_TAKEOVER)
+            live = self._live_call_of(escalation_id)
+            if isinstance(live, (Refused, EscalationNotFound)):
+                return live
+            return await self._accept_on_live_call(escalation_id, supervisor, live)
 
     async def undo(self, escalation_id: str, user_id: int) -> Done | Refused | EscalationNotFound:
         live = self._live_call_of(escalation_id)
