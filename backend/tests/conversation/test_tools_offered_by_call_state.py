@@ -7,7 +7,13 @@ from callpilot.conversation.states import CallState
 from callpilot.conversation.tools import tools_for
 
 ACCOUNT_TOOLS = {"get_balance", "get_recent_transactions", "get_next_emi"}
-BEFORE_VERIFICATION_TOOLS = {"collect_verification", "request_human", "decline_out_of_scope"}
+BEFORE_VERIFICATION_TOOLS = {
+    "collect_verification",
+    "start_card_block",
+    "request_human",
+    "decline_out_of_scope",
+}
+VERIFIED_TOOLS = ACCOUNT_TOOLS | {"start_card_block", "request_human", "decline_out_of_scope"}
 
 
 def names(state: CallState) -> set[str]:
@@ -20,7 +26,11 @@ def test_before_verification_only_the_verification_and_handover_tools_are_offere
 
 
 def test_once_verified_the_account_tools_are_offered_with_handover_and_decline():
-    assert names(CallState.T1_VERIFIED) == ACCOUNT_TOOLS | {"request_human", "decline_out_of_scope"}
+    assert names(CallState.T1_VERIFIED) == VERIFIED_TOOLS
+
+
+def test_a_caller_who_passed_the_passcode_is_offered_a_basic_verified_callers_tools_and_card_choice():
+    assert names(CallState.T2_VERIFIED) == VERIFIED_TOOLS | {"choose_card_to_block"}
 
 
 def test_a_verified_caller_cannot_start_verification_again():
@@ -40,8 +50,11 @@ def test_no_tools_are_offered_in_states_where_the_model_must_not_act(state):
     assert tools_for(state) == ()
 
 
-@pytest.mark.parametrize("state", [s for s in CallState if s is not CallState.T1_VERIFIED])
-def test_account_tools_are_offered_in_no_state_other_than_verified(state):
+VERIFIED_STATES = [CallState.T1_VERIFIED, CallState.T2_VERIFIED]
+
+
+@pytest.mark.parametrize("state", [s for s in CallState if s not in VERIFIED_STATES])
+def test_account_tools_are_offered_in_no_state_other_than_the_verified_ones(state):
     assert names(state).isdisjoint(ACCOUNT_TOOLS)
 
 

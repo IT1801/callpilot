@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { anEscalationDetail } from "./escalation-fixtures";
-import { AgentActions, AiSummary, LastTurns, PacketSection, VerificationTimeline } from "./packet-sections";
+import { AgentActions, AiSummary, CardBlockSection, LastTurns, PacketSection, VerificationTimeline } from "./packet-sections";
 
 const summary = anEscalationDetail().handoverSummary;
 
@@ -112,5 +112,70 @@ describe("last turns", () => {
 
     expect(screen.getByText("The caller hasn't said anything yet.")).toBeInTheDocument();
     expect(screen.queryByRole("log")).not.toBeInTheDocument();
+  });
+});
+
+describe("card block section", () => {
+  it.each([
+    ["lost", "Lost"],
+    ["stolen", "Stolen"],
+    ["suspected_fraud", "Suspected fraud"],
+  ] as const)("names the %s intent as %s", (intent, label) => {
+    render(<CardBlockSection cardBlock={{ intent, statusLabel: "Card not blocked" }} />);
+
+    expect(screen.getByRole("heading", { name: "Card block" })).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("shows Card not blocked as a danger badge", () => {
+    render(<CardBlockSection cardBlock={{ intent: "lost", statusLabel: "Card not blocked" }} />);
+
+    const badge = screen.getByText("Card not blocked");
+    expect(badge).toHaveClass("text-danger");
+    expect(badge).not.toHaveClass("text-success");
+  });
+
+  it("shows Card blocked as a success badge", () => {
+    render(<CardBlockSection cardBlock={{ intent: "stolen", statusLabel: "Card blocked" }} />);
+
+    const badge = screen.getByText("Card blocked");
+    expect(badge).toHaveClass("text-success");
+    expect(badge).not.toHaveClass("text-danger");
+  });
+});
+
+describe("passcode entries in the verification timeline", () => {
+  const at = "2026-03-02T15:30:00+05:30";
+  const passcode = (result: string) => ({ check: "One-time passcode", result, atIst: at });
+
+  it("shows a sent passcode as a neutral badge, not a danger one", () => {
+    render(<VerificationTimeline entries={[passcode("sent")]} />);
+
+    const badge = screen.getByText("Sent");
+    expect(badge).toHaveClass("text-muted-foreground");
+    expect(badge).not.toHaveClass("text-danger");
+  });
+
+  it("shows a passed passcode as a success badge", () => {
+    render(<VerificationTimeline entries={[passcode("passed")]} />);
+
+    expect(screen.getByText("Passed")).toHaveClass("text-success");
+  });
+
+  it.each([
+    ["wrong", "Wrong code"],
+    ["expired", "Expired"],
+  ])("shows a %s passcode as the danger badge %s", (result, label) => {
+    render(<VerificationTimeline entries={[passcode(result)]} />);
+
+    expect(screen.getByText(label)).toHaveClass("text-danger");
+  });
+
+  it("lists two sent entries when the code was resent, in order", () => {
+    render(<VerificationTimeline entries={[passcode("sent"), passcode("expired"), passcode("sent"), passcode("passed")]} />);
+
+    const items = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
+    expect(items.map((text) => text.match(/Sent|Expired|Passed/)?.[0].toLowerCase())).toEqual(["sent", "expired", "sent", "passed"]);
+    items.forEach((text) => expect(text).toContain("One-time passcode"));
   });
 });

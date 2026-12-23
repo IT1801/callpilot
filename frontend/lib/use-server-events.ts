@@ -7,6 +7,7 @@ export type ServerEvent = {
   callId: string;
   escalationId?: string;
   customerName?: string;
+  isUrgent?: boolean;
 };
 
 const EVENT_TYPES = [

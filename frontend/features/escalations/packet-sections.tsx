@@ -1,8 +1,8 @@
-import { CircleCheck, OctagonX } from "lucide-react";
+import { CircleCheck, CreditCard, OctagonX, Send } from "lucide-react";
 import type { ReactNode } from "react";
 import { Transcript } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
-import type { HandoverSummary } from "@/lib/api-schemas";
+import type { CardBlockIntent, CardBlockSummary, HandoverSummary } from "@/lib/api-schemas";
 import { formatIstTime } from "@/lib/format";
 
 export function PacketSection({ title, children }: { title: string; children: ReactNode }) {
@@ -23,19 +23,57 @@ export function AiSummary({ summary }: { summary: string }) {
   );
 }
 
+const CARD_BLOCK_INTENT_LABELS: Record<CardBlockIntent, string> = {
+  lost: "Lost",
+  stolen: "Stolen",
+  suspected_fraud: "Suspected fraud",
+};
+
+export function CardBlockSection({ cardBlock }: { cardBlock: CardBlockSummary }) {
+  const isBlocked = cardBlock.statusLabel === "Card blocked";
+  return (
+    <PacketSection title="Card block">
+      <div className="flex flex-wrap items-center gap-2 text-base">
+        <span>{CARD_BLOCK_INTENT_LABELS[cardBlock.intent]}</span>
+        <Badge tone={isBlocked ? "success" : "danger"}>
+          {isBlocked ? <CircleCheck aria-hidden /> : <CreditCard aria-hidden />}
+          {cardBlock.statusLabel}
+        </Badge>
+      </div>
+    </PacketSection>
+  );
+}
+
+const CHECK_RESULT_LABELS: Record<string, string> = {
+  sent: "Sent",
+  passed: "Passed",
+  wrong: "Wrong code",
+  expired: "Expired",
+  failed: "Failed",
+};
+
 function CheckResultBadge({ result }: { result: string }) {
+  const label = CHECK_RESULT_LABELS[result] ?? result;
   if (result === "passed") {
     return (
       <Badge tone="success">
         <CircleCheck aria-hidden />
-        Passed
+        {label}
+      </Badge>
+    );
+  }
+  if (result === "sent") {
+    return (
+      <Badge tone="neutral">
+        <Send aria-hidden />
+        {label}
       </Badge>
     );
   }
   return (
     <Badge tone="danger">
       <OctagonX aria-hidden />
-      {result === "failed" ? "Failed" : result}
+      {label}
     </Badge>
   );
 }

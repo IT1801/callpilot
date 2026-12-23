@@ -50,6 +50,7 @@ def test_a_new_escalation_is_published_with_its_id_call_and_customer_name(make_d
         "escalationId": escalation.id,
         "callId": escalation.call_id,
         "customerName": "Aarav Mehta",
+        "isUrgent": False,
     }
 
 

@@ -4,7 +4,8 @@ from sqlmodel import JSON, Column, Field, Session, SQLModel, select
 
 from callpilot.clock import Clock, to_ist_iso
 
-LOGGABLE_DETAILS = ("decision", "result", "cause")
+LOGGABLE_DETAILS = ("decision", "result", "cause", "reason", "reference", "ends_verification")
+WARNING_EVENTS = (("card_block.failed", None), ("passcode.outcome", "wrong"))
 
 
 class AuditEvent(SQLModel, table=True):
@@ -42,4 +43,12 @@ class AuditTrail:
 
 def _log_lifecycle_event(kind: str, call_id: str | None, details: dict[str, str]) -> None:
     outcomes = " ".join(f"{key}={details[key]}" for key in LOGGABLE_DETAILS if key in details)
-    logger.info(f"event={kind} call_id={call_id} {outcomes}".rstrip())
+    level = "WARNING" if _is_worth_alerting_on(kind, details) else "INFO"
+    logger.log(level, f"event={kind} call_id={call_id} {outcomes}".rstrip())
+
+
+def _is_worth_alerting_on(kind: str, details: dict[str, str]) -> bool:
+    return any(
+        kind == warned_kind and warned_result in (None, details.get("result"))
+        for warned_kind, warned_result in WARNING_EVENTS
+    )

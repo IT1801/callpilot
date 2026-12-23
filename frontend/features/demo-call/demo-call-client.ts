@@ -2,7 +2,7 @@ import { openSocket } from "@/lib/audio/open-socket";
 import { createPcmPlayer } from "@/lib/audio/pcm-player";
 import type { StopMicrophone } from "@/lib/audio/microphone";
 import type { TranscriptLine } from "@/components/transcript";
-import { parseServerMessage, type ClientMessage, type ServerMessage } from "./messages";
+import { isPasscode, parseServerMessage, type CallStateMessage, type ClientMessage, type ServerMessage } from "./messages";
 import { createPlaybackReporter } from "./playback-reporter";
 
 const PING_INTERVAL_MS = 2000;
@@ -13,12 +13,14 @@ export type DemoCallDependencies = {
   createAudioContext: () => AudioContext;
   startMicrophone: ((context: AudioContext, onChunk: (chunk: ArrayBuffer) => void) => Promise<StopMicrophone>) | null;
   onTranscript: (line: TranscriptLine) => void;
+  onCallState: (state: Pick<CallStateMessage, "tier" | "awaitingPasscode">) => void;
   onClosed: () => void;
 };
 
 export type DemoCallHandle = {
   hangUp: () => void;
   sendFakeUtterance: (text: string) => void;
+  sendDtmf: (digits: string) => void;
 };
 
 function sender(socket: WebSocket) {
@@ -65,7 +67,14 @@ export async function connectDemoCall(deps: DemoCallDependencies): Promise<DemoC
 
   function handleServerMessage(message: ServerMessage) {
     if (message.type === "transcript") {
-      deps.onTranscript({ speaker: message.speaker, text: message.text, offsetMs: message.offset_ms });
+      deps.onTranscript({
+        speaker: message.speaker,
+        text: message.text,
+        offsetMs: message.offset_ms,
+        action: message.action,
+      });
+    } else if (message.type === "call_state") {
+      deps.onCallState({ tier: message.tier, awaitingPasscode: message.awaitingPasscode });
     } else if (message.type === "turn_start") reporter.onTurnStart(message.turn_id);
     else if (message.type === "clear_audio") player.stop();
     else pinger.recordPong(message.id);
@@ -107,5 +116,8 @@ export async function connectDemoCall(deps: DemoCallDependencies): Promise<DemoC
       shutDown();
     },
     sendFakeUtterance: (text) => send({ type: "fake_utterance", text }),
+    sendDtmf: (digits) => {
+      if (isPasscode(digits)) send({ type: "dtmf", digits });
+    },
   };
 }

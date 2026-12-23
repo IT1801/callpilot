@@ -12,7 +12,8 @@ import { LoadingRows, PanelError } from "@/features/calls/panel-states";
 import { AcceptFooter } from "@/features/takeover/accept-footer";
 import type { TakeoverController } from "@/features/takeover/use-takeover";
 import { EscalationStatusBadge } from "./escalation-status-badge";
-import { AgentActions, AiSummary, LastTurns, PacketSection, VerificationTimeline } from "./packet-sections";
+import { AgentActions, AiSummary, CardBlockSection, LastTurns, PacketSection, VerificationTimeline } from "./packet-sections";
+import { UrgentBadge } from "./urgent-badge";
 import { receiveNow, waitReadout, type Received } from "./wait-clock";
 
 function PacketHeader({ escalation, receivedAtMs, nowMs }: { escalation: EscalationDetail; receivedAtMs: number; nowMs: number }) {
@@ -22,6 +23,7 @@ function PacketHeader({ escalation, receivedAtMs, nowMs }: { escalation: Escalat
       <h2 className="font-heading text-lg font-semibold">{escalation.customerName}</h2>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <span className="font-mono">{escalation.maskedAccount}</span>
+        {escalation.isUrgent ? <UrgentBadge /> : null}
         <TierBadge tier={escalation.tier} />
         <EscalationStatusBadge status={escalation.status} />
         <span className="font-mono">{wait.verb} {formatDuration(wait.seconds * 1000)}</span>
@@ -41,6 +43,7 @@ function PacketBody({ received, nowMs, takeover }: PacketBodyProps) {
       <div className="mx-auto flex max-w-[720px] flex-col gap-6 p-4">
         <PacketHeader escalation={escalation} receivedAtMs={receivedAtMs} nowMs={nowMs} />
         <AiSummary summary={summary.aiSummary} />
+        {summary.cardBlock ? <CardBlockSection cardBlock={summary.cardBlock} /> : null}
         <PacketSection title="Verification timeline">
           <VerificationTimeline entries={summary.verificationTimeline} />
         </PacketSection>

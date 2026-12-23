@@ -4,6 +4,7 @@ from enum import StrEnum
 class Tier(StrEnum):
     T0 = "T0"
     T1 = "T1"
+    T2 = "T2"
 
 
 class Action(StrEnum):
@@ -13,9 +14,13 @@ class Action(StrEnum):
     GET_BALANCE = "get_balance"
     GET_RECENT_TRANSACTIONS = "get_recent_transactions"
     GET_NEXT_EMI = "get_next_emi"
+    START_CARD_BLOCK = "start_card_block"
+    RESEND_PASSCODE = "resend_passcode"
+    CHOOSE_CARD_TO_BLOCK = "choose_card_to_block"
+    BLOCK_CARD = "block_card"
 
 
-TIERS_LOW_TO_HIGH = (Tier.T0, Tier.T1)
+TIERS_LOW_TO_HIGH = (Tier.T0, Tier.T1, Tier.T2)
 
 MINIMUM_TIER_BY_ACTION: dict[str, Tier] = {
     Action.COLLECT_VERIFICATION: Tier.T0,
@@ -24,6 +29,10 @@ MINIMUM_TIER_BY_ACTION: dict[str, Tier] = {
     Action.GET_BALANCE: Tier.T1,
     Action.GET_RECENT_TRANSACTIONS: Tier.T1,
     Action.GET_NEXT_EMI: Tier.T1,
+    Action.START_CARD_BLOCK: Tier.T0,
+    Action.RESEND_PASSCODE: Tier.T1,
+    Action.CHOOSE_CARD_TO_BLOCK: Tier.T2,
+    Action.BLOCK_CARD: Tier.T2,
 }
 
 

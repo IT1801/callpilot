@@ -14,7 +14,10 @@ def build_demo_router(engine: Engine, tickets: TicketStore, settings: Settings) 
 
     @router.get("/config", response_model=DemoConfig)
     def demo_config() -> DemoConfig:
-        return DemoConfig(fake_providers=settings.provider_mode == "fake")
+        return DemoConfig(
+            fake_providers=settings.provider_mode == "fake",
+            dev_outbox=settings.dev_outbox_enabled,
+        )
 
     @router.get("/customers", response_model=list[DemoCustomer])
     def list_demo_customers() -> list[DemoCustomer]:

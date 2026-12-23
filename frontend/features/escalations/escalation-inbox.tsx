@@ -30,6 +30,11 @@ function ReconnectingBanner() {
   );
 }
 
+function arrivalAnnouncement(event: ServerEvent): string {
+  const kind = event.isUrgent ? "urgent escalation" : "escalation";
+  return `New ${kind} from ${event.customerName}`;
+}
+
 function ArrivalAnnouncement({ announcement }: { announcement: { id: string; text: string } | null }) {
   return (
     <p role="status" aria-live="polite" className="sr-only">
@@ -104,7 +109,7 @@ export function EscalationInbox() {
       if (event.type !== "escalation.created" || !event.escalationId) return;
       const escalationId = event.escalationId;
       setNewIds((current) => new Set(current).add(escalationId));
-      setAnnouncement({ id: escalationId, text: `New escalation from ${event.customerName}` });
+      setAnnouncement({ id: escalationId, text: arrivalAnnouncement(event) });
     },
     [reload, noteTakeoverEvent],
   );

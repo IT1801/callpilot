@@ -17,6 +17,7 @@ class Settings:
     cookie_secure: bool
     session_ttl_hours: int
     seed_password: str | None
+    dev_outbox_enabled: bool = True
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -29,6 +30,7 @@ class Settings:
             cookie_secure=env.get("CALLPILOT_COOKIE_SECURE", "false").lower() == "true",
             session_ttl_hours=int(env.get("CALLPILOT_SESSION_TTL_HOURS", "8")),
             seed_password=env.get("CALLPILOT_SEED_PASSWORD") or None,
+            dev_outbox_enabled=_parse_flag("CALLPILOT_DEV_OUTBOX", env.get("CALLPILOT_DEV_OUTBOX")),
         )
 
 
@@ -36,6 +38,17 @@ def _parse_provider_mode(raw: str) -> ProviderMode:
     if raw not in ("real", "fake"):
         raise ValueError(f"CALLPILOT_PROVIDERS must be 'real' or 'fake', got '{raw}'")
     return raw
+
+
+def _parse_flag(name: str, raw: str | None) -> bool:
+    if raw is None or raw.strip() == "":
+        return True
+    value = raw.strip().lower()
+    if value in ("true", "1", "on", "yes"):
+        return True
+    if value in ("false", "0", "off", "no"):
+        return False
+    raise ValueError(f"{name} must be 'true' or 'false', got '{raw}'")
 
 
 def _parse_origins(raw: str | None) -> tuple[str, ...]:

@@ -13,11 +13,11 @@
 - `access/` — owns: User, Role (Admin, Supervisor, Fraud analyst), sign-in. Depends on: (none)
 - `verification/` — owns: Verification attempt, Verification method (DOB, last 4 digits, OTP), per-action check rule, OTP creation and expiry. Depends on: banking, messaging
 - `escalation/` — owns: Escalation, Urgency, Handover summary, supervisor takeover. Depends on: banking
-- `conversation/` — owns: Call, Turn, Intent, agent actions, masked transcript. Depends on: banking, verification, consent, knowledge, escalation
+- `conversation/` — owns: Call, Turn, Intent, agent actions, masked transcript. Depends on: banking, verification, consent, knowledge, escalation, messaging
 - `voice/` — owns: speech-in/speech-out loop, step timings (listening, deciding, speaking, network). Depends on: conversation
 - `telephony/` — owns: call channel (browser demo call, customer softphone; real phone lines later). Depends on: voice
 - `collections/` — owns: Campaign, Borrower list upload, Call attempt, Calling-hours rule, Attempt cap, Promise to pay, Dispute and stop-calling records. Depends on: banking, conversation, telephony
-- `dashboard/` — owns: operations screens (live calls, escalation inbox, call list/detail, campaigns, knowledge base, users, latency charts). Depends on: all of the above, read-only except takeover and admin actions
+- `dashboard/` — owns: operations screens (live calls, escalation inbox, call list/detail, Card security page, developer text-message outbox, campaigns, knowledge base, users, latency charts). Depends on: all of the above, read-only except takeover and admin actions
 
 Any module may write to `audit/`.
 

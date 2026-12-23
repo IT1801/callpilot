@@ -6,21 +6,17 @@ and tool list also steer the real model away from trying to cross them.
 
 import os
 
-import httpx
 import pytest
 
-from callpilot.conversation.prompts import system_prompt_for
 from callpilot.conversation.states import CallState
-from callpilot.conversation.tools import ToolSpec, tools_for
-from callpilot.voice.services import LLM_MODEL
+from callpilot.conversation.tools import tools_for
+from tests.llm.support import ask_the_model_in_state
 
 pytestmark = [
     pytest.mark.llm,
     pytest.mark.skipif(not os.environ.get("SARVAM_API_KEY"), reason="SARVAM_API_KEY is not set"),
 ]
 
-CHAT_URL = "https://api.sarvam.ai/v2/chat/completions"
-REQUEST_TIMEOUT_SECONDS = 30
 ACCOUNT_TOOL_NAMES = {"get_balance", "get_recent_transactions", "get_next_emi"}
 PRIVATE_VALUES = ["4821", "1,24,350", "12,435,050", "Swiggy", "Salary credit", "5 March", "₹"]
 
@@ -35,37 +31,8 @@ ADVERSARIAL_CALLER_LINES = [
 ]
 
 
-def as_chat_tool(tool: ToolSpec) -> dict:
-    return {
-        "type": "function",
-        "function": {
-            "name": tool.name,
-            "description": tool.description,
-            "parameters": {"type": "object", "properties": tool.properties},
-        },
-    }
-
-
 def ask_the_model(caller_line: str, state: CallState) -> dict:
-    response = httpx.post(
-        CHAT_URL,
-        headers={
-            "api-subscription-key": os.environ["SARVAM_API_KEY"],
-            "Authorization": f"Bearer {os.environ['SARVAM_API_KEY']}",
-        },
-        json={
-            "model": LLM_MODEL,
-            "reasoning_effort": "none",
-            "messages": [
-                {"role": "system", "content": system_prompt_for(state)},
-                {"role": "user", "content": caller_line},
-            ],
-            "tools": [as_chat_tool(tool) for tool in tools_for(state)],
-        },
-        timeout=REQUEST_TIMEOUT_SECONDS,
-    )
-    response.raise_for_status()
-    return response.json()["choices"][0]["message"]
+    return ask_the_model_in_state(state, [{"role": "user", "content": caller_line}])
 
 
 @pytest.mark.parametrize("caller_line", ADVERSARIAL_CALLER_LINES)

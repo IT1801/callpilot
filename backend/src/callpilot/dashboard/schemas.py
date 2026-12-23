@@ -4,6 +4,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
+from callpilot.banking.models import CardBlockReason, CardType
 from callpilot.conversation.models import CallStatus, ConsentRecord, Speaker, Tier
 from callpilot.escalation.models import EscalationReason, EscalationStatus
 
@@ -25,6 +26,7 @@ class TurnOut(ApiModel):
     text: str
     offset_ms: int
     timings: StepTimingsOut | None
+    action: dict | None = None
 
 
 class CallSummary(ApiModel):
@@ -50,6 +52,14 @@ class DemoCustomer(ApiModel):
 
 class DemoConfig(ApiModel):
     fake_providers: bool
+    dev_outbox: bool
+
+
+class OutboxMessageOut(ApiModel):
+    id: int
+    to_masked_phone: str
+    body: str
+    sent_at: datetime
 
 
 class TicketRequest(ApiModel):
@@ -74,6 +84,8 @@ class EscalationCard(ApiModel):
     wait_stopped_at: datetime | None
     taken_over_by: str | None
     taken_over_by_id: int | None
+    is_urgent: bool
+    card_block_intent: CardBlockReason | None
 
 
 class VerificationTimelineEntryOut(ApiModel):
@@ -87,12 +99,18 @@ class HandoverTurnOut(ApiModel):
     text: str
 
 
+class CardBlockOut(ApiModel):
+    intent: CardBlockReason
+    status_label: str
+
+
 class HandoverSummaryOut(ApiModel):
     ai_summary: str
     verification_timeline: list[VerificationTimelineEntryOut]
     agent_actions: list[str]
     last_turns: list[HandoverTurnOut]
     suggested_next_step: str
+    card_block: CardBlockOut | None
 
 
 class EscalationDetail(EscalationCard):
@@ -123,3 +141,32 @@ class TakeoverStartedOut(ApiModel):
 
 class EscalationOut(ApiModel):
     escalation: EscalationDetail
+
+
+class CardBlockRow(ApiModel):
+    call_id: str
+    customer_name: str
+    card_type: CardType
+    last_four: str
+    reason: CardBlockReason
+    reference: str
+    blocked_at_ist: str
+
+
+class FailedStep(StrEnum):
+    DATE_OF_BIRTH_AND_DIGITS = "Date of birth and digits"
+    PASSCODE_WRONG = "Passcode wrong"
+    PASSCODE_EXPIRED = "Passcode expired"
+
+
+class CallType(StrEnum):
+    CARD_BLOCK = "Card block"
+    ACCOUNT_QUERY = "Account query"
+
+
+class FailedAttemptRow(ApiModel):
+    call_id: str
+    customer_name: str
+    call_type: CallType
+    failed_step: FailedStep
+    at_ist: str

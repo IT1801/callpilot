@@ -1,4 +1,4 @@
-import { Ban, CircleCheck, PhoneMissed, Radio, ShieldHalf, ShieldOff, TriangleAlert } from "lucide-react";
+import { Ban, CircleCheck, PhoneMissed, Radio, ShieldCheck, ShieldHalf, ShieldOff, TriangleAlert } from "lucide-react";
 import type { ComponentType } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { CallStatus, Tier } from "@/lib/api-schemas";
@@ -16,6 +16,7 @@ const STATUS_STYLES: Record<Exclude<CallStatus, "LIVE">, BadgeStyle> = {
 const TIER_STYLES: Record<Tier, BadgeStyle> = {
   T0: { tone: "t0", Icon: ShieldOff, label: "T0 Unverified" },
   T1: { tone: "t1", Icon: ShieldHalf, label: "T1 Basic" },
+  T2: { tone: "t2", Icon: ShieldCheck, label: "T2 Verified" },
 };
 
 export function LiveDot() {

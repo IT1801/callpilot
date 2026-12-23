@@ -1,10 +1,27 @@
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
+from callpilot.banking.models import CardBlockReason
 from callpilot.banking.verified_caller import VerifiedCallerRef
 from callpilot.consent.decision import ConsentStep, classify_answer, next_step
 from callpilot.consent.script import AFTER_AGREEMENT, AFTER_REFUSAL, CONSENT_REASK, CONSENT_WORDING
+from callpilot.conversation import lines
+from callpilot.conversation.card_block import CardBlockRequest, spoken_reference
+from callpilot.conversation.confirmation import (
+    Confirmation,
+    asks_to_repeat,
+    classify_card_block_confirmation,
+    classify_confirmation,
+)
+from callpilot.conversation.every_card_confirmation import is_clear_yes_to_every_card
+from callpilot.conversation.masking import contains_spoken_number_run
 from callpilot.conversation.prompts import system_prompt_for
+from callpilot.conversation.resend_request import (
+    asks_for_a_new_code,
+    asks_for_a_person,
+    asks_for_a_person_outright,
+)
+from callpilot.conversation.state_machine import IllegalTransition, move
 from callpilot.conversation.states import (
     STATES_EXPECTING_CALLER_SPEECH,
     STATES_WAITING_FOR_A_PERSON,
@@ -12,10 +29,16 @@ from callpilot.conversation.states import (
 )
 from callpilot.conversation.tools import ToolSpec, tools_for
 from callpilot.escalation.models import EscalationReason
-from callpilot.verification.policy import Tier
+from callpilot.verification.policy import Action, Tier
 
 STATES_THAT_TALK_TO_THE_LLM = frozenset(
-    {CallState.T0_OPEN, CallState.COLLECTING_VERIFICATION, CallState.T1_VERIFIED}
+    {
+        CallState.T0_OPEN,
+        CallState.COLLECTING_VERIFICATION,
+        CallState.T1_VERIFIED,
+        CallState.AWAITING_PASSCODE,
+        CallState.T2_VERIFIED,
+    }
 )
 
 
@@ -24,6 +47,14 @@ class SpeakExact:
     text: str
     consent: ConsentStep | None = None
     ends_recording: bool = False
+    action: dict | None = None
+
+
+@dataclass(frozen=True)
+class RunCodeAction:
+    """The caller said yes: code, not the model, carries out this action."""
+
+    action: Action
 
 
 @dataclass(frozen=True)
@@ -37,7 +68,7 @@ class Silent:
     pass
 
 
-Reply = SpeakExact | AskLLM | Silent
+Reply = SpeakExact | AskLLM | Silent | RunCodeAction
 
 
 @dataclass
@@ -57,14 +88,26 @@ class CallSession:
     person_offered_on_utterance: int | None = None
     state_on_hold: CallState = CallState.AWAITING_HUMAN
     recording_closed_on_hold: bool = False
+    card_block: CardBlockRequest | None = None
+    passcode_expires_at: datetime | None = None
+    passcode_send_number: int = 0
+    resend_offered: bool = False
 
     @property
     def tier(self) -> Tier:
-        return Tier.T0 if self.verified_caller is None else Tier.T1
+        return Tier.T0 if self.verified_caller is None else Tier(self.verified_caller.tier)
 
     @property
     def expects_caller_speech(self) -> bool:
-        return self.state in STATES_EXPECTING_CALLER_SPEECH
+        return self.state in STATES_EXPECTING_CALLER_SPEECH or self.is_answering_resend_offer
+
+    @property
+    def is_answering_resend_offer(self) -> bool:
+        return self.state is CallState.AWAITING_PASSCODE and self.resend_offered
+
+    @property
+    def is_waiting_for_a_code(self) -> bool:
+        return self.state is CallState.AWAITING_PASSCODE and not self.resend_offered
 
     @property
     def is_waiting_for_a_person(self) -> bool:
@@ -78,29 +121,47 @@ class CallSession:
         self.utterances_heard += 1
         if self.state is CallState.CONSENT:
             return self._handle_consent_answer(text)
+        if self.state is CallState.CONFIRMING_CARD_BLOCK:
+            return self._handle_block_confirmation(text)
+        if self.is_answering_resend_offer:
+            return self._handle_resend_answer(text)
+        if self.state is CallState.AWAITING_PASSCODE and contains_spoken_number_run(text):
+            return SpeakExact(lines.USE_THE_KEYPAD)
+        if self.is_answering_fraud_review_offer:
+            reply = self._handle_fraud_review_answer(text)
+            if reply is not None:
+                return reply
+        if self._is_asking_for_the_reference_again(text):
+            return self._repeat_reference()
         if self.state in STATES_THAT_TALK_TO_THE_LLM:
             return self.ask_llm()
         return Silent()
 
+    def offered_tools(self) -> tuple[ToolSpec, ...]:
+        return tools_for(self.state, has_card_block_request=self.card_block is not None)
+
     def ask_llm(self) -> AskLLM:
-        return AskLLM(system_prompt_for(self.state), tools_for(self.state))
+        return AskLLM(system_prompt_for(self.state), self.offered_tools())
 
     def close_recording(self) -> None:
         self.recording_closed = True
 
     def hand_over_to_supervisor(self) -> None:
-        self.state_on_hold = self.state
-        self.recording_closed_on_hold = self.recording_closed
-        self.state = CallState.HANDED_OVER
+        state_before, recording_closed_before = self.state, self.recording_closed
+        move(self, CallState.HANDED_OVER)
+        self.state_on_hold = state_before
+        self.recording_closed_on_hold = recording_closed_before
         self.recording_closed = False
 
     def return_to_hold(self) -> None:
-        self.state = self.state_on_hold
+        if self.state is not CallState.HANDED_OVER:
+            raise IllegalTransition(self.state, self.state_on_hold)
+        move(self, self.state_on_hold)
         self.recording_closed = self.recording_closed_on_hold
 
     def start_collecting_verification(self) -> None:
         if self.state is CallState.T0_OPEN:
-            self.state = CallState.COLLECTING_VERIFICATION
+            move(self, CallState.COLLECTING_VERIFICATION)
 
     def hear_verification_items(self, date_of_birth: date | None, last_four: str | None) -> None:
         self.heard_date_of_birth = date_of_birth or self.heard_date_of_birth
@@ -111,20 +172,64 @@ class CallSession:
         self.heard_last_four = None
 
     def mark_verified(self, caller: VerifiedCallerRef) -> None:
+        move(self, CallState.T1_VERIFIED)
         self.verified_caller = caller
-        self.state = CallState.T1_VERIFIED
         self.forget_heard_verification_items()
 
     def mark_verification_failed(self) -> None:
-        self.state = CallState.VERIFICATION_FAILED
+        move(self, CallState.VERIFICATION_FAILED)
         self.escalation_reason = EscalationReason.VERIFICATION_FAILED
+        self.passcode_expires_at = None
         self.forget_heard_verification_items()
 
     def mark_awaiting_human(
         self, reason: EscalationReason = EscalationReason.HUMAN_REQUESTED
     ) -> None:
-        self.state = CallState.AWAITING_HUMAN
+        move(self, CallState.AWAITING_HUMAN)
         self.escalation_reason = reason
+
+    def request_card_block(self, reason: CardBlockReason) -> None:
+        self.card_block = CardBlockRequest(reason)
+
+    def await_passcode(self, expires_at: datetime, send_number: int) -> None:
+        move(self, CallState.AWAITING_PASSCODE)
+        self.passcode_expires_at = expires_at
+        self.passcode_send_number = send_number
+
+    def offer_resend(self) -> None:
+        self.resend_offered = True
+        self.passcode_expires_at = None
+
+    def renew_passcode(self, expires_at: datetime, send_number: int) -> None:
+        self.resend_offered = False
+        self.passcode_expires_at = expires_at
+        self.passcode_send_number = send_number
+
+    def mark_passcode_passed(self, caller: VerifiedCallerRef) -> None:
+        move(self, CallState.T2_VERIFIED)
+        self.verified_caller = caller
+        self.passcode_expires_at = None
+
+    def confirm_card_block(self, card_ids: tuple[str, ...], card_label: str) -> None:
+        move(self, CallState.CONFIRMING_CARD_BLOCK)
+        self.card_block.card_ids = card_ids
+        self.card_block.card_label = card_label
+        self.card_block.unclear_confirmations = 0
+
+    def mark_card_block_done(self, reference: str | None = None) -> None:
+        move(self, CallState.T2_VERIFIED)
+        if reference is not None:
+            self.card_block.reference = reference
+
+    def offer_fraud_review(self) -> None:
+        self.card_block.fraud_review_offered_on_utterance = self.utterances_heard
+
+    @property
+    def is_answering_fraud_review_offer(self) -> bool:
+        request = self.card_block
+        if self.state is not CallState.T2_VERIFIED or request is None:
+            return False
+        return request.fraud_review_offered_on_utterance == self.utterances_heard - 1
 
     def note_person_offered(self) -> None:
         self.person_offered_on_utterance = self.utterances_heard
@@ -138,10 +243,68 @@ class CallSession:
     def note_agent_action(self, tool_name: str) -> None:
         self.agent_actions.append(tool_name)
 
+    def _handle_block_confirmation(self, text: str) -> Reply:
+        request = self.card_block
+        if asks_for_a_person_outright(text):
+            return RunCodeAction(Action.REQUEST_HUMAN)
+        answer = self._block_confirmation_answer(text)
+        if answer is Confirmation.YES:
+            return RunCodeAction(Action.BLOCK_CARD)
+        if answer is Confirmation.UNCLEAR and request.unclear_confirmations == 0:
+            request.unclear_confirmations += 1
+            return SpeakExact(
+                lines.confirm_card_to_block_again(
+                    request.card_label, len(request.card_ids) > 1, len(request.card_ids)
+                )
+            )
+        self.mark_card_block_done()
+        return SpeakExact(lines.NOTHING_BLOCKED)
+
+    def _block_confirmation_answer(self, text: str) -> Confirmation:
+        answer = classify_card_block_confirmation(text)
+        if len(self.card_block.card_ids) <= 1:
+            return answer
+        if is_clear_yes_to_every_card(text):
+            return Confirmation.YES
+        return Confirmation.NO if answer is Confirmation.NO else Confirmation.UNCLEAR
+
+    def _handle_fraud_review_answer(self, text: str) -> Reply | None:
+        answer = classify_confirmation(text)
+        if answer is Confirmation.YES:
+            return RunCodeAction(Action.REQUEST_HUMAN)
+        if answer is Confirmation.NO:
+            return SpeakExact(lines.FRAUD_REVIEW_DECLINED)
+        return None
+
+    def _handle_resend_answer(self, text: str) -> Reply:
+        if asks_for_a_person(text):
+            return RunCodeAction(Action.REQUEST_HUMAN)
+        if asks_for_a_new_code(text):
+            return RunCodeAction(Action.RESEND_PASSCODE)
+        if contains_spoken_number_run(text):
+            return SpeakExact(lines.OFFER_NEW_CODE)
+        answer = classify_confirmation(text)
+        if answer is Confirmation.YES:
+            return RunCodeAction(Action.RESEND_PASSCODE)
+        if answer is Confirmation.NO:
+            return RunCodeAction(Action.REQUEST_HUMAN)
+        return self.ask_llm()
+
+    def _is_asking_for_the_reference_again(self, text: str) -> bool:
+        request = self.card_block
+        if self.state is not CallState.T2_VERIFIED or request is None:
+            return False
+        has_reference_to_repeat = request.reference is not None and request.reference_repeats == 0
+        return has_reference_to_repeat and asks_to_repeat(text)
+
+    def _repeat_reference(self) -> SpeakExact:
+        self.card_block.reference_repeats += 1
+        return SpeakExact(lines.reference_again(spoken_reference(self.card_block.reference)))
+
     def _handle_consent_answer(self, text: str) -> SpeakExact:
         step = next_step(classify_answer(text), self.unclear_consent_answers)
         if step is ConsentStep.AGREED:
-            self.state = CallState.T0_OPEN
+            move(self, CallState.T0_OPEN)
             return SpeakExact(AFTER_AGREEMENT, consent=step)
         if step is ConsentStep.REASK:
             self.unclear_consent_answers += 1

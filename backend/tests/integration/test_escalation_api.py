@@ -26,6 +26,8 @@ CARD_KEYS = {
     "waitStoppedAt",
     "takenOverBy",
     "takenOverById",
+    "isUrgent",
+    "cardBlockIntent",
 }
 SUMMARY_KEYS = {
     "aiSummary",
@@ -33,6 +35,7 @@ SUMMARY_KEYS = {
     "agentActions",
     "lastTurns",
     "suggestedNextStep",
+    "cardBlock",
 }
 
 
@@ -224,6 +227,7 @@ def test_a_summary_returns_the_stored_timeline_actions_turns_and_next_step(demo_
         "agentActions": ["Asked for verification details"],
         "lastTurns": [{"speaker": "customer", "text": "a person please"}],
         "suggestedNextStep": "Ask how you can help.",
+        "cardBlock": None,
     }
 
 

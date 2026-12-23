@@ -10,6 +10,7 @@ from callpilot.banking import accounts
 from callpilot.clock import Clock, as_utc, utc_now
 from callpilot.escalation.handover import HandoverContext, HandoverNarrative, stored_handover
 from callpilot.escalation.models import CallbackCause, Escalation, EscalationStatus
+from callpilot.escalation.urgency import is_urgent
 
 EscalationPublisher = Callable[[dict], None]
 
@@ -36,6 +37,7 @@ class EscalationService:
         waiting_since: datetime,
     ) -> str:
         escalation_id = uuid.uuid4().hex[:12]
+        urgent = is_urgent(context)
         escalation = Escalation(
             id=escalation_id,
             call_id=call_id,
@@ -47,6 +49,8 @@ class EscalationService:
             ai_summary=narrative.ai_summary,
             suggested_next_step=narrative.suggested_next_step,
             handover=stored_handover(context),
+            is_urgent=urgent,
+            card_block_intent=context.card_block.intent if context.card_block else None,
         )
         with Session(self._engine) as db:
             db.add(escalation)
@@ -58,6 +62,7 @@ class EscalationService:
             escalation_id=escalation_id,
             reason=context.reason.value,
             reason_text=narrative.reason_text,
+            is_urgent=str(urgent).lower(),
         )
         self._publish(
             {
@@ -65,6 +70,7 @@ class EscalationService:
                 "escalationId": escalation_id,
                 "callId": call_id,
                 "customerName": customer.name,
+                "isUrgent": urgent,
             }
         )
         return escalation_id

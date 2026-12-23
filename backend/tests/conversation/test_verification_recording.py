@@ -133,6 +133,7 @@ def stored_texts(setup: Setup) -> list[str]:
 def verified_session(setup: Setup):
     with Session(setup.engine) as db:
         caller = check(db, "cust-aarav", Claim(AARAV_DATE_OF_BIRTH, "4821")).caller
+    setup.call.session.state = CallState.COLLECTING_VERIFICATION
     setup.call.session.mark_verified(caller)
     return setup.call.session
 

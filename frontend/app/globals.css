@@ -114,8 +114,10 @@
   --color-warning-tint: color-mix(in oklab, var(--status-warning) 10%, var(--surface));
   --color-danger-tint: color-mix(in oklab, var(--status-danger) 10%, var(--surface));
   --color-urgent-tint: color-mix(in oklab, var(--status-urgent) 10%, var(--surface));
+  --color-urgent-flash: color-mix(in oklab, var(--status-urgent) 16%, var(--surface));
   --color-t0-tint: color-mix(in oklab, var(--tier-t0) 10%, var(--surface));
   --color-t1-tint: color-mix(in oklab, var(--tier-t1) 10%, var(--surface));
+  --color-t2-tint: color-mix(in oklab, var(--tier-t2) 10%, var(--surface));
   --color-primary-tint: color-mix(in oklab, var(--primary) 8%, var(--surface));
 
   --radius-sm: 4px;
@@ -143,6 +145,13 @@
   --text-xl--line-height: 1.875rem;
 
   --animate-live-ring: live-ring 1.6s ease-out infinite;
+  --animate-urgent-flash: urgent-flash 2s ease-out;
+}
+
+@keyframes urgent-flash {
+  from {
+    background-color: var(--color-urgent-flash);
+  }
 }
 
 @keyframes live-ring {
@@ -182,6 +191,9 @@
     outline: 2px solid var(--status-live);
   }
   .animate-pulse {
+    animation: none;
+  }
+  .animate-urgent-flash {
     animation: none;
   }
 }

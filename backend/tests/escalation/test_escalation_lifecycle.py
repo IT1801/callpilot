@@ -110,6 +110,7 @@ async def test_creating_an_escalation_writes_the_reason_to_the_audit_trail(
         "escalation_id": escalation.id,
         "reason": "human_requested",
         "reason_text": escalation.reason_text,
+        "is_urgent": "false",
     }
 
 
@@ -126,6 +127,7 @@ async def test_creating_an_escalation_publishes_it_for_the_inbox_with_the_custom
             "escalationId": escalation.id,
             "callId": CALL_ID,
             "customerName": "Aarav Mehta",
+            "isUrgent": False,
         }
     ]
 

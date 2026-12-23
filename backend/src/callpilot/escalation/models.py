@@ -3,12 +3,17 @@ from enum import StrEnum
 
 from sqlmodel import JSON, Column, Field, SQLModel
 
+from callpilot.banking.models import CardBlockReason
+
 
 class EscalationReason(StrEnum):
     HUMAN_REQUESTED = "human_requested"
     CONSENT_REFUSED = "consent_refused"
     VERIFICATION_FAILED = "verification_failed"
     UNRESOLVED = "unresolved"
+    PASSCODE_EXPIRED = "passcode_expired"
+    CARD_BLOCK_FAILED = "card_block_failed"
+    FRAUD_REVIEW = "fraud_review"
 
 
 class EscalationStatus(StrEnum):
@@ -43,5 +48,7 @@ class Escalation(SQLModel, table=True):
     ai_summary: str
     suggested_next_step: str
     handover: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    is_urgent: bool = False
+    card_block_intent: CardBlockReason | None = None
     taken_over_by_id: int | None = None
     taken_over_by_name: str | None = None

@@ -73,6 +73,26 @@ describe("server event stream", () => {
     });
   });
 
+  it("passes isUrgent through on escalation.created events", () => {
+    const onEvent = vi.fn();
+    render(<Listener onEvent={onEvent} />);
+
+    act(() =>
+      stream().emit("escalation.created", { type: "escalation.created", escalationId: "e1", callId: "c1", customerName: "Karan Joshi", isUrgent: true }),
+    );
+
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ isUrgent: true }));
+  });
+
+  it("leaves isUrgent undefined when the event does not carry it", () => {
+    const onEvent = vi.fn();
+    render(<Listener onEvent={onEvent} />);
+
+    act(() => stream().emit("escalation.created", { type: "escalation.created", escalationId: "e1", callId: "c1", customerName: "Karan Joshi" }));
+
+    expect(onEvent.mock.calls[0][0].isUrgent).toBeUndefined();
+  });
+
   it("passes escalation.updated events to the handler", () => {
     const onEvent = vi.fn();
     render(<Listener onEvent={onEvent} />);

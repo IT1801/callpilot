@@ -9,8 +9,11 @@ from sqlalchemy import Engine
 from sqlmodel import Session
 
 from callpilot.audit.trail import AuditTrail
+from callpilot.banking.card_blocks import generate_reference
+from callpilot.banking.models import CardBlockReason
 from callpilot.clock import Clock, as_utc
 from callpilot.consent.decision import ConsentStep
+from callpilot.conversation.card_block_records import CardBlockRecords
 from callpilot.conversation.handover_flow import HandoverFlow, HandoverServices
 from callpilot.conversation.masking import mask_exact_values, mask_turn_text
 from callpilot.conversation.models import (
@@ -23,22 +26,26 @@ from callpilot.conversation.models import (
     Tier,
     Turn,
 )
+from callpilot.conversation.passcode_flow import PasscodeExpiryWatch
 from callpilot.conversation.session import CallSession
 from callpilot.conversation.silence import SilenceWatch
 from callpilot.conversation.states import CallState
 from callpilot.conversation.summary import template_narrator
 from callpilot.conversation.takeover_flow import TakeoverFlow, TakeoverServices
-from callpilot.conversation.tool_types import ToolEnvironment
+from callpilot.conversation.tool_types import CardBlockEnvironment, ToolEnvironment
 from callpilot.escalation.presence import SupervisorPresence
 from callpilot.escalation.service import EscalationService
 from callpilot.escalation.takeover import TakeoverService
+from callpilot.messaging.sender import SendText
 from callpilot.verification.check import VerificationResult
+from callpilot.verification.passcode import PasscodeService
 
 CallEventPublisher = Callable[[dict], None]
 
 FULLY_MASKED_CUSTOMER_STATES = frozenset(
     {CallState.COLLECTING_VERIFICATION, CallState.VERIFICATION_FAILED}
 )
+STATES_WHERE_SPOKEN_NUMBERS_ARE_MASKED = frozenset({CallState.AWAITING_PASSCODE})
 
 
 class CallRecorder:
@@ -65,25 +72,33 @@ class CallRecorder:
         self._reply_by_playback_turn: dict[int, int] = {}
         self._timings_by_playback_turn: dict[int, StepTimings] = {}
 
-    def record_turn(self, session: CallSession, speaker: Speaker, text: str) -> RecordedTurn | None:
+    def record_turn(
+        self, session: CallSession, speaker: Speaker, text: str, action: dict | None = None
+    ) -> RecordedTurn | None:
         if session.recording_closed:
             return None
         is_verifying = session.state in FULLY_MASKED_CUSTOMER_STATES
-        is_unverified = session.verified_caller is None
+        is_awaiting_passcode = session.state in STATES_WHERE_SPOKEN_NUMBERS_ARE_MASKED
+        redacts_numbers = session.verified_caller is None or is_awaiting_passcode
         turn = Turn(
             call_id=self._call_id,
             speaker=speaker,
             text=mask_turn_text(
-                text, speaker, is_verifying, redact_verification_values=is_unverified
+                text,
+                speaker,
+                is_verifying,
+                redact_verification_values=redacts_numbers,
+                is_awaiting_passcode=is_awaiting_passcode,
             ),
             offset_ms=self._offset_ms(),
+            action=action,
         )
         turn_id = self._save_turn(turn)
         if speaker is Speaker.CUSTOMER:
             self._last_customer_turn_id = turn_id
         self._queue_for_timings(speaker, turn_id)
         self._publish({"type": "turn.added", "callId": self._call_id})
-        return RecordedTurn(turn.speaker, turn.text, turn.offset_ms)
+        return RecordedTurn(turn.speaker, turn.text, turn.offset_ms, action)
 
     def record_consent(self, step: ConsentStep) -> None:
         refused = step.is_refusal
@@ -115,7 +130,7 @@ class CallRecorder:
             "verification.result", self._call_id, result=outcome, items_checked=checked
         )
         if result.passed:
-            self._mark_call_verified()
+            self.record_tier(Tier.T1)
 
     def record_tool_refusal(self, tool_name: str, call_state: str) -> None:
         self._audit.record("tool.refused", self._call_id, tool=tool_name, call_state=call_state)
@@ -174,13 +189,20 @@ class CallRecorder:
         logger.info(f"event=call.ended call_id={self._call_id}")
         self._publish({"type": "call.updated", "callId": self._call_id})
 
-    def _mark_call_verified(self) -> None:
+    def record_tier(self, tier: Tier) -> None:
         with Session(self._engine) as db:
             call = db.get(Call, self._call_id)
-            call.tier = Tier.T1
+            call.tier = tier
             db.add(call)
             db.commit()
         self._publish({"type": "call.updated", "callId": self._call_id})
+
+    def record_card_block_intent(self, reason: CardBlockReason) -> None:
+        with Session(self._engine) as db:
+            call = db.get(Call, self._call_id)
+            call.card_block_intent = reason
+            db.add(call)
+            db.commit()
 
     def _load_call(self) -> Call:
         with Session(self._engine) as db:
@@ -236,6 +258,7 @@ class OpenCall:
     handover: HandoverFlow
     silence: SilenceWatch
     takeover: TakeoverFlow
+    passcode_watch: PasscodeExpiryWatch
 
 
 class CallDesk:
@@ -247,6 +270,8 @@ class CallDesk:
         publish: CallEventPublisher,
         handover_services: HandoverServices | None = None,
         takeover_services: TakeoverServices | None = None,
+        send_text: SendText | None = None,
+        new_reference: Callable[[], str] = generate_reference,
     ):
         self._engine = engine
         self._clock = clock
@@ -255,6 +280,9 @@ class CallDesk:
         self._handover_services = handover_services or HandoverServices(
             EscalationService(engine, audit, publish, clock), template_narrator, lambda: False
         )
+        self._send_text = send_text
+        self._passcodes = PasscodeService(engine, clock, send_text) if send_text else None
+        self._new_reference = new_reference
         self._takeover_services = takeover_services or TakeoverServices(
             TakeoverService(engine, audit, publish), SupervisorPresence(lambda _token: False)
         )
@@ -273,6 +301,7 @@ class CallDesk:
             recorder.record_verification,
             recorder.mask_heard_values_in_last_customer_turn,
             recorder.record_tool_refusal,
+            self._card_block_environment(call_id, recorder),
         )
         session = CallSession(call_id, customer_id)
         handover = HandoverFlow(
@@ -285,5 +314,23 @@ class CallDesk:
         )
         takeover = TakeoverFlow(session, recorder, handover, self._clock, self._takeover_services)
         return OpenCall(
-            session, recorder, environment, handover, SilenceWatch(self._clock), takeover
+            session,
+            recorder,
+            environment,
+            handover,
+            SilenceWatch(self._clock),
+            takeover,
+            PasscodeExpiryWatch(session, environment, self._clock),
+        )
+
+    def _card_block_environment(
+        self, call_id: str, recorder: CallRecorder
+    ) -> CardBlockEnvironment | None:
+        if self._passcodes is None:
+            return None
+        records = CardBlockRecords(
+            self._audit, call_id, recorder.record_tier, recorder.record_card_block_intent
+        )
+        return CardBlockEnvironment(
+            self._passcodes, records, self._clock, self._send_text, self._new_reference
         )

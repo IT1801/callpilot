@@ -23,7 +23,12 @@ REFUSAL = "That action is not available right now."
 AARAV_BALANCE = "₹1,24,350.50"
 DIYA_BALANCE = "₹48,200.00"
 ACCOUNT_TOOL_NAMES = {"get_balance", "get_recent_transactions", "get_next_emi"}
-BEFORE_VERIFICATION_TOOL_NAMES = ["collect_verification", "request_human", "decline_out_of_scope"]
+BEFORE_VERIFICATION_TOOL_NAMES = [
+    "collect_verification",
+    "start_card_block",
+    "request_human",
+    "decline_out_of_scope",
+]
 RIGHT_DETAILS = {"date_of_birth": AARAV_DATE_OF_BIRTH, "account_last_four": AARAV_LAST_FOUR}
 WRONG_DATE = {"date_of_birth": "1990-01-01", "account_last_four": AARAV_LAST_FOUR}
 WRONG_DIGITS = {"date_of_birth": AARAV_DATE_OF_BIRTH, "account_last_four": "0000"}

@@ -17,7 +17,9 @@ from callpilot.conversation.handover_flow import HandoverServices
 from callpilot.conversation.recorder import CallDesk
 from callpilot.conversation.summary import build_narrator
 from callpilot.conversation.takeover_flow import TakeoverServices
+from callpilot.dashboard.card_security_routes import build_card_security_router
 from callpilot.dashboard.demo_routes import build_demo_router
+from callpilot.dashboard.dev_routes import build_dev_router
 from callpilot.dashboard.escalation_routes import build_escalation_router
 from callpilot.dashboard.events import EventHub
 from callpilot.dashboard.routes import build_dashboard_router
@@ -28,6 +30,8 @@ from callpilot.escalation.presence import SupervisorPresence
 from callpilot.escalation.service import EscalationService
 from callpilot.escalation.takeover import TakeoverService
 from callpilot.log_privacy import redact_pipecat_content
+from callpilot.messaging.outbox import DevOutbox
+from callpilot.messaging.sender import OutboxTextSender
 from callpilot.telephony.bridge import supervisor_line_subject
 from callpilot.telephony.demo_call import build_demo_call_router
 from callpilot.telephony.live_calls import LiveCalls
@@ -71,8 +75,15 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
         presence.has_free_supervisor,
     )
     takeovers = TakeoverService(engine, audit, hub.publish)
+    outbox = DevOutbox()
     call_desk = CallDesk(
-        engine, clock, audit, hub.publish, handover_services, TakeoverServices(takeovers, presence)
+        engine,
+        clock,
+        audit,
+        hub.publish,
+        handover_services,
+        TakeoverServices(takeovers, presence),
+        send_text=OutboxTextSender(outbox, clock),
     )
     live_calls = LiveCalls()
     supervisor_tickets = TicketStore(clock)
@@ -87,6 +98,7 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
 
     app = FastAPI(title="CallPilot")
     app.state.presence = presence
+    app.state.outbox = outbox
     app.include_router(
         build_access_router(
             directory,
@@ -99,8 +111,11 @@ def create_app(settings: Settings | None = None, clock: Clock = utc_now) -> Fast
     )
     app.include_router(build_dashboard_router(engine, hub, require_user, presence))
     app.include_router(build_escalation_router(engine, clock, require_user))
+    app.include_router(build_card_security_router(engine, require_user))
     app.include_router(build_takeover_router(takeover_desk, engine, clock, require_user))
     app.include_router(build_demo_router(engine, tickets, settings))
+    if settings.dev_outbox_enabled:
+        app.include_router(build_dev_router(outbox))
     app.include_router(
         build_demo_call_router(
             tickets.redeem,

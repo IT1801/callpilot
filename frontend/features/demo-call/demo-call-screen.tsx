@@ -2,6 +2,7 @@
 
 import { Phone, PhoneOff } from "lucide-react";
 import { useState } from "react";
+import { TierBadge } from "@/components/status-badge";
 import { Transcript } from "@/components/transcript";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,8 +12,11 @@ import { ThemeToggle } from "@/features/theme/theme-toggle";
 import { useRemoteData } from "@/lib/use-remote-data";
 import { CallingAsSelector } from "./calling-as-selector";
 import { getCallControls, isCallInProgress, type CallPhase } from "./call-controls";
+import { DevOutboxPanel } from "./dev-outbox-panel";
 import { FakeUtteranceForm } from "./fake-utterance-form";
+import { DtmfSentStatus, Keypad } from "./keypad";
 import { useDemoCall } from "./use-demo-call";
+import { useDevOutbox } from "./use-dev-outbox";
 
 const START_REASON_ID = "start-call-reason";
 
@@ -35,10 +39,13 @@ function CallStatusLine({ phase, errorMessage }: { phase: CallPhase; errorMessag
   );
 }
 
-function DemoCallPanel({ customers, fakeProviders }: { customers: DemoCustomer[]; fakeProviders: boolean }) {
+type DemoCallPanelProps = { customers: DemoCustomer[]; config: DemoConfig };
+
+function DemoCallPanel({ customers, config: { fakeProviders, devOutbox } }: DemoCallPanelProps) {
   const [customerId, setCustomerId] = useState<string | null>(null);
   const call = useDemoCall({ usesMicrophone: !fakeProviders });
   const controls = getCallControls(customerId, call.phase);
+  const outbox = useDevOutbox(devOutbox ? customerId : null, isCallInProgress(call.phase));
 
   return (
     <div className="flex flex-col gap-4">
@@ -72,6 +79,9 @@ function DemoCallPanel({ customers, fakeProviders }: { customers: DemoCustomer[]
         ) : null}
       </div>
       <CallStatusLine phase={call.phase} errorMessage={call.errorMessage} />
+      {call.callState ? <TierBadge tier={call.callState.tier} /> : null}
+      {call.callState?.awaitingPasscode ? <Keypad onSubmit={call.sendDtmf} /> : null}
+      {call.hasSentDtmf ? <DtmfSentStatus /> : null}
       <div className="rounded-lg border border-border bg-surface p-3">
         <h2 className="mb-3 text-md font-semibold">Live transcript</h2>
         {call.transcript.length === 0 ? (
@@ -80,6 +90,7 @@ function DemoCallPanel({ customers, fakeProviders }: { customers: DemoCustomer[]
           <Transcript lines={call.transcript} followLive className="max-h-96 min-h-48" />
         )}
       </div>
+      {devOutbox && customerId && outbox.isAvailable ? <DevOutboxPanel messages={outbox.messages} /> : null}
       {fakeProviders && call.phase === "live" ? <FakeUtteranceForm onSend={call.sendFakeUtterance} /> : null}
     </div>
   );
@@ -99,7 +110,7 @@ export function DemoCallScreen() {
         Pick a fictional customer and start a call with the CallPilot AI assistant.
       </p>
       {isReady ? (
-        <DemoCallPanel customers={customers.data!} fakeProviders={config.data!.fakeProviders} />
+        <DemoCallPanel customers={customers.data!} config={config.data!} />
       ) : null}
       {!isReady && !hasFailed ? <Skeleton className="h-11 w-full" /> : null}
       {hasFailed ? (

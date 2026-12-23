@@ -24,8 +24,15 @@ from pipecat.utils.types import NOT_GIVEN
 from callpilot.conversation.handover_flow import HandoverFlow
 from callpilot.conversation.models import RecordedTurn, Speaker
 from callpilot.conversation.recorder import CallRecorder
-from callpilot.conversation.session import AskLLM, CallSession, Silent, SpeakExact
+from callpilot.conversation.session import (
+    AskLLM,
+    CallSession,
+    RunCodeAction,
+    SpeakExact,
+)
 from callpilot.conversation.states import CallState
+from callpilot.conversation.tool_runner import run_code_action
+from callpilot.conversation.tool_types import ToolEnvironment
 from callpilot.conversation.tools import ToolSpec
 
 CALLER_SPEECH_EVENTS = (
@@ -73,6 +80,24 @@ def transcript_message_frame(turn: RecordedTurn | None) -> list[Frame]:
     return [OutputTransportMessageUrgentFrame(message=turn.as_client_message())]
 
 
+async def speak_exact(
+    processor: FrameProcessor,
+    session: CallSession,
+    recorder: CallRecorder,
+    handover: HandoverFlow,
+    reply: SpeakExact,
+) -> None:
+    if reply.consent is not None:
+        recorder.record_consent(reply.consent)
+    ai_turn = recorder.record_turn(session, Speaker.AI, reply.text, reply.action)
+    if reply.ends_recording:
+        session.close_recording()
+    for message in transcript_message_frame(ai_turn):
+        await processor.push_frame(message)
+    await processor.push_frame(TTSSpeakFrame(reply.text, append_to_context=False))
+    handover.start_if_waiting()
+
+
 class AudioGate(FrameProcessor):
     def __init__(self, session: CallSession):
         super().__init__()
@@ -86,11 +111,18 @@ class AudioGate(FrameProcessor):
 
 
 class ConversationGate(FrameProcessor):
-    def __init__(self, session: CallSession, recorder: CallRecorder, handover: HandoverFlow):
+    def __init__(
+        self,
+        session: CallSession,
+        recorder: CallRecorder,
+        handover: HandoverFlow,
+        environment: ToolEnvironment | None = None,
+    ):
         super().__init__()
         self._session = session
         self._recorder = recorder
         self._handover = handover
+        self._environment = environment
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
@@ -112,18 +144,16 @@ class ConversationGate(FrameProcessor):
             await self._speak_exact(reply)
         elif isinstance(reply, AskLLM):
             await self._ask_llm(reply, frame)
-        elif isinstance(reply, Silent):
-            return
+        elif isinstance(reply, RunCodeAction):
+            await self._run_code_action(reply)
 
     async def _speak_exact(self, reply: SpeakExact) -> None:
-        if reply.consent is not None:
-            self._recorder.record_consent(reply.consent)
-        ai_turn = self._recorder.record_turn(self._session, Speaker.AI, reply.text)
-        if reply.ends_recording:
-            self._session.close_recording()
-        await self._push_all(transcript_message_frame(ai_turn))
-        await self.push_frame(TTSSpeakFrame(reply.text, append_to_context=False))
-        self._handover.start_if_waiting()
+        await speak_exact(self, self._session, self._recorder, self._handover, reply)
+
+    async def _run_code_action(self, reply: RunCodeAction) -> None:
+        outcome = run_code_action(self._environment, self._session, reply.action)
+        if outcome.say is not None:
+            await self._speak_exact(SpeakExact(outcome.say, action=outcome.action))
 
     async def _ask_llm(self, reply: AskLLM, frame: TranscriptionFrame) -> None:
         await self.push_frame(LLMSetToolsFrame(tools=to_tools_schema(reply.tools)))

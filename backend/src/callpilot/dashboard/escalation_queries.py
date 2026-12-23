@@ -7,6 +7,7 @@ from callpilot.clock import as_utc
 from callpilot.conversation.masking import mask_account_number
 from callpilot.conversation.models import Tier
 from callpilot.dashboard.schemas import (
+    CardBlockOut,
     EscalationCard,
     EscalationDetail,
     HandoverSummaryOut,
@@ -29,9 +30,9 @@ def list_inbox(db: Session, now: datetime) -> list[EscalationCard]:
     return sorted(cards, key=_inbox_position)
 
 
-def _inbox_position(card: EscalationCard) -> tuple[bool, int, datetime, str]:
+def _inbox_position(card: EscalationCard) -> tuple[bool, bool, int, datetime, str]:
     is_callback_needed = card.status is EscalationStatus.CALLBACK_NEEDED
-    return (is_callback_needed, -card.wait_seconds, card.waiting_since, card.id)
+    return (not card.is_urgent, is_callback_needed, -card.wait_seconds, card.waiting_since, card.id)
 
 
 def find_escalation_detail(
@@ -68,6 +69,8 @@ def _to_card(
         wait_stopped_at=_wait_stopped_at(escalation),
         taken_over_by=escalation.taken_over_by_name,
         taken_over_by_id=escalation.taken_over_by_id,
+        is_urgent=escalation.is_urgent,
+        card_block_intent=escalation.card_block_intent,
     )
 
 
@@ -92,4 +95,9 @@ def _to_summary(escalation: Escalation) -> HandoverSummaryOut:
         agent_actions=stored["agent_actions"],
         last_turns=[HandoverTurnOut(**turn) for turn in stored["last_turns"]],
         suggested_next_step=escalation.suggested_next_step,
+        card_block=_to_card_block(stored.get("card_block")),
     )
+
+
+def _to_card_block(stored: dict | None) -> CardBlockOut | None:
+    return None if stored is None else CardBlockOut(**stored)

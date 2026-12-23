@@ -98,4 +98,23 @@ describe("mobile navigation menu", () => {
     expect(screen.getByRole("link", { name: "Escalations" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Calls" })).not.toHaveAttribute("aria-current");
   });
+
+  it("offers Card security in the open menu and marks it current on its page", async () => {
+    renderMenu("/card-security");
+    await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+    const link = screen.getByRole("link", { name: "Card security" });
+    expect(link).toHaveAttribute("href", "/card-security");
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Calls" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("closes the menu when Card security is chosen", async () => {
+    renderMenu();
+    await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+    await userEvent.click(screen.getByRole("link", { name: "Card security" }));
+
+    expect(screen.queryByRole("navigation", { name: "Primary" })).not.toBeInTheDocument();
+  });
 });

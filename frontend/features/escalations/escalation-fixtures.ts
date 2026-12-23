@@ -15,6 +15,8 @@ export function anEscalationCard(overrides: Partial<EscalationCard> = {}): Escal
     waitStoppedAt: null,
     takenOverBy: null,
     takenOverById: null,
+    isUrgent: false,
+    cardBlockIntent: null,
     ...overrides,
   };
 }
@@ -37,6 +39,7 @@ export function anEscalationDetail(overrides: Partial<EscalationDetail> = {}): E
         { speaker: "ai", text: "Of course. I'll connect you to a person now." },
       ],
       suggestedNextStep: "Ask how you can help and carry on from what the agent covered.",
+      cardBlock: null,
     },
     ...overrides,
   };

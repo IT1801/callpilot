@@ -46,6 +46,20 @@ describe("dashboard shell navigation", () => {
     expect(nav.querySelector('a[href="/escalations"]')).toHaveTextContent("Escalations");
   });
 
+  it("links to Card security", () => {
+    const nav = renderAt("/calls");
+
+    expect(nav.querySelector('a[href="/card-security"]')).toHaveTextContent("Card security");
+  });
+
+  it("marks Card security as the current page on the card security page", () => {
+    expect(currentLinks(renderAt("/card-security"))).toEqual(["Card security"]);
+  });
+
+  it("does not mark Card security as current on a similarly named path", () => {
+    expect(currentLinks(renderAt("/card-security-archive"))).toEqual([]);
+  });
+
   it("marks Escalations as the current page on the inbox", () => {
     expect(currentLinks(renderAt("/escalations"))).toEqual(["Escalations"]);
   });

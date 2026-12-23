@@ -140,6 +140,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/card-security/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Card Blocks */
+        get: operations["list_card_blocks_api_card_security_blocks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/card-security/failed-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Failed Verifications */
+        get: operations["list_failed_verifications_api_card_security_failed_verifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/escalations/{escalation_id}/accept": {
         parameters: {
             query?: never;
@@ -242,6 +276,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dev/outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Outbox */
+        get: operations["list_outbox_api_dev_outbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -292,6 +343,42 @@ export interface components {
             consent: components["schemas"]["ConsentRecord"] | null;
         };
         /**
+         * CallType
+         * @enum {string}
+         */
+        CallType: "Card block" | "Account query";
+        /** CardBlockOut */
+        CardBlockOut: {
+            intent: components["schemas"]["CardBlockReason"];
+            /** Statuslabel */
+            statusLabel: string;
+        };
+        /**
+         * CardBlockReason
+         * @enum {string}
+         */
+        CardBlockReason: "lost" | "stolen" | "suspected_fraud";
+        /** CardBlockRow */
+        CardBlockRow: {
+            /** Callid */
+            callId: string;
+            /** Customername */
+            customerName: string;
+            cardType: components["schemas"]["CardType"];
+            /** Lastfour */
+            lastFour: string;
+            reason: components["schemas"]["CardBlockReason"];
+            /** Reference */
+            reference: string;
+            /** Blockedatist */
+            blockedAtIst: string;
+        };
+        /**
+         * CardType
+         * @enum {string}
+         */
+        CardType: "debit" | "credit";
+        /**
          * ConsentRecord
          * @enum {string}
          */
@@ -300,6 +387,8 @@ export interface components {
         DemoConfig: {
             /** Fakeproviders */
             fakeProviders: boolean;
+            /** Devoutbox */
+            devOutbox: boolean;
         };
         /** DemoCustomer */
         DemoCustomer: {
@@ -338,6 +427,9 @@ export interface components {
             takenOverBy: string | null;
             /** Takenoverbyid */
             takenOverById: number | null;
+            /** Isurgent */
+            isUrgent: boolean;
+            cardBlockIntent: components["schemas"]["CardBlockReason"] | null;
         };
         /** EscalationDetail */
         EscalationDetail: {
@@ -367,6 +459,9 @@ export interface components {
             takenOverBy: string | null;
             /** Takenoverbyid */
             takenOverById: number | null;
+            /** Isurgent */
+            isUrgent: boolean;
+            cardBlockIntent: components["schemas"]["CardBlockReason"] | null;
             handoverSummary: components["schemas"]["HandoverSummaryOut"];
         };
         /** EscalationOut */
@@ -377,12 +472,28 @@ export interface components {
          * EscalationReason
          * @enum {string}
          */
-        EscalationReason: "human_requested" | "consent_refused" | "verification_failed" | "unresolved";
+        EscalationReason: "human_requested" | "consent_refused" | "verification_failed" | "unresolved" | "passcode_expired" | "card_block_failed" | "fraud_review";
         /**
          * EscalationStatus
          * @enum {string}
          */
         EscalationStatus: "waiting" | "taken_over" | "callback_needed" | "resolved";
+        /** FailedAttemptRow */
+        FailedAttemptRow: {
+            /** Callid */
+            callId: string;
+            /** Customername */
+            customerName: string;
+            callType: components["schemas"]["CallType"];
+            failedStep: components["schemas"]["FailedStep"];
+            /** Atist */
+            atIst: string;
+        };
+        /**
+         * FailedStep
+         * @enum {string}
+         */
+        FailedStep: "Date of birth and digits" | "Passcode wrong" | "Passcode expired";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -400,12 +511,27 @@ export interface components {
             lastTurns: components["schemas"]["HandoverTurnOut"][];
             /** Suggestednextstep */
             suggestedNextStep: string;
+            cardBlock: components["schemas"]["CardBlockOut"] | null;
         };
         /** HandoverTurnOut */
         HandoverTurnOut: {
             speaker: components["schemas"]["Speaker"];
             /** Text */
             text: string;
+        };
+        /** OutboxMessageOut */
+        OutboxMessageOut: {
+            /** Id */
+            id: number;
+            /** Tomaskedphone */
+            toMaskedPhone: string;
+            /** Body */
+            body: string;
+            /**
+             * Sentat
+             * Format: date-time
+             */
+            sentAt: string;
         };
         /** SignInRequest */
         SignInRequest: {
@@ -469,7 +595,7 @@ export interface components {
          * Tier
          * @enum {string}
          */
-        Tier: "T0" | "T1";
+        Tier: "T0" | "T1" | "T2";
         /** TurnOut */
         TurnOut: {
             speaker: components["schemas"]["Speaker"];
@@ -478,6 +604,10 @@ export interface components {
             /** Offsetms */
             offsetMs: number;
             timings: components["schemas"]["StepTimingsOut"] | null;
+            /** Action */
+            action?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** UserOut */
         UserOut: {
@@ -712,6 +842,46 @@ export interface operations {
             };
         };
     };
+    list_card_blocks_api_card_security_blocks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardBlockRow"][];
+                };
+            };
+        };
+    };
+    list_failed_verifications_api_card_security_failed_verifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedAttemptRow"][];
+                };
+            };
+        };
+    };
     accept_api_escalations__escalation_id__accept_post: {
         parameters: {
             query?: never;
@@ -892,6 +1062,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_outbox_api_dev_outbox_get: {
+        parameters: {
+            query: {
+                customerId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboxMessageOut"][];
                 };
             };
             /** @description Validation Error */

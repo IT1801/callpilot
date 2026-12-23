@@ -10,6 +10,25 @@ ACCOUNT_WORDS = ("balance", "transaction", "emi", "loan", "account", "verify", "
 TRANSACTION_WORDS = ("transaction", "statement", "spent", "spend", "more")
 EMI_WORDS = ("emi", "loan", "installment", "instalment")
 
+CARD_REASON_WORDS = (
+    ("stolen", "stolen"),
+    ("stole", "stolen"),
+    ("fraud", "suspected_fraud"),
+    ("unauthori", "suspected_fraud"),
+    ("misuse", "suspected_fraud"),
+    ("using my", "suspected_fraud"),
+    ("lost", "lost"),
+    ("missing", "lost"),
+    ("block", "lost"),
+)
+
+RESEND_PHRASES = (
+    "didn't arrive", "did not arrive", "not arrived", "didn't get", "did not get",
+    "didn't receive", "did not receive", "not received", "haven't received", "haven't got",
+    "never came", "send it again", "send again", "send another", "send a new", "new code",
+    "resend",
+)  # fmt: skip
+
 ISO_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
 DAY_FIRST_DATE = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})")
 DAY_MONTH_NAME_YEAR = re.compile(
@@ -17,6 +36,7 @@ DAY_MONTH_NAME_YEAR = re.compile(
 )
 MONTH_NAME_DAY_YEAR = re.compile(r"([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})")
 FOUR_DIGITS = re.compile(r"(?<!\d)\d{4}(?!\d)")
+CARD_SELECTION = re.compile(r"\b(?:all|both|every|debit|credit)\b|(?<!\d)\d{4}(?!\d)")
 
 
 @dataclass(frozen=True)
@@ -38,9 +58,16 @@ def demo_reply(messages: Sequence, tool_names: Collection[str]) -> FakeReply:
 
 def _react_to_caller(text: str, tool_names: Collection[str]) -> FakeReply:
     lowered = text.lower()
+    if CARD_SELECTION.search(lowered) and "choose_card_to_block" in tool_names:
+        return FakeToolCall("choose_card_to_block", {"selection": text})
     heard = _heard_verification_items(text)
     if heard and "collect_verification" in tool_names:
         return FakeToolCall("collect_verification", heard)
+    if _mentions(lowered, RESEND_PHRASES) and "resend_passcode" in tool_names:
+        return FakeToolCall("resend_passcode")
+    card_reason = _card_block_reason(lowered)
+    if card_reason and "start_card_block" in tool_names:
+        return FakeToolCall("start_card_block", {"reason": card_reason})
     if _mentions(lowered, HUMAN_WORDS) and "request_human" in tool_names:
         return FakeToolCall("request_human")
     if _mentions(lowered, ACCOUNT_WORDS) and "collect_verification" in tool_names:
@@ -51,6 +78,12 @@ def _react_to_caller(text: str, tool_names: Collection[str]) -> FakeReply:
     if "decline_out_of_scope" in tool_names:
         return FakeToolCall("decline_out_of_scope")
     return DEFAULT_REPLY
+
+
+def _card_block_reason(lowered: str) -> str | None:
+    if "card" not in lowered:
+        return None
+    return next((reason for word, reason in CARD_REASON_WORDS if word in lowered), None)
 
 
 def _account_tool_call(lowered: str, tool_names: Collection[str]) -> FakeToolCall | None:

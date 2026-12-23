@@ -5,6 +5,7 @@ from datetime import date
 from sqlmodel import Session
 
 from callpilot.conversation import lines
+from callpilot.conversation.passcode_flow import begin_passcode
 from callpilot.conversation.session import CallSession
 from callpilot.conversation.tool_types import ToolEnvironment, ToolOutcome
 from callpilot.verification.check import LAST_FOUR_LENGTH, Claim, VerificationItem, check
@@ -85,4 +86,6 @@ def _verify(environment: ToolEnvironment, session: CallSession) -> ToolOutcome:
         session.mark_verification_failed()
         return ToolOutcome.spoken("not_verified", lines.COULD_NOT_VERIFY)
     session.mark_verified(result.caller)
+    if session.card_block is not None and environment.card_block is not None:
+        return begin_passcode(environment, session)
     return ToolOutcome.spoken("verified", lines.VERIFIED)

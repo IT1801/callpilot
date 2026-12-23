@@ -31,6 +31,7 @@ from callpilot.voice.gate import (
     apply_state_to_context,
     transcript_message_frame,
 )
+from callpilot.voice.keypad import KeypadGate
 from callpilot.voice.mute import TakeoverMute
 from callpilot.voice.services import CallServices
 from callpilot.voice.timing_observer import TurnTimingObserver
@@ -82,9 +83,10 @@ def build_worker(
         [
             transport.input(),
             line.tap,
+            KeypadGate(session, recorder, call.handover, call.tool_environment),
             AudioGate(session),
             services.stt,
-            ConversationGate(session, recorder, call.handover),
+            ConversationGate(session, recorder, call.handover, call.tool_environment),
             aggregators.user(),
             services.llm,
             AgentReplyRecorder(session, recorder),

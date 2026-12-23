@@ -43,7 +43,7 @@ class Bench:
         self.session = self.call.session
 
     def hand_over(self) -> None:
-        self.session.state = CallState.T0_OPEN
+        self.session.state = CallState.AWAITING_HUMAN
         self.session.hand_over_to_supervisor()
 
     def stored_turns(self) -> list[tuple[Speaker, str]]:

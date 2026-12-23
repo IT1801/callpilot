@@ -79,6 +79,7 @@ def test_after_agreement_caller_speech_goes_to_the_language_model_with_only_pre_
     assert isinstance(reply, AskLLM)
     assert [tool.name for tool in reply.tools] == [
         "collect_verification",
+        "start_card_block",
         "request_human",
         "decline_out_of_scope",
     ]

@@ -6,6 +6,7 @@ from pipecat.frames.frames import (
     BotStoppedSpeakingFrame,
     ErrorFrame,
     InterimTranscriptionFrame,
+    OutputTransportMessageUrgentFrame,
     ProposedUserStartedSpeakingFrame,
     TranscriptionFrame,
     TTSSpeakFrame,
@@ -20,12 +21,14 @@ from callpilot.conversation.recorder import OpenCall
 from callpilot.conversation.session import CallSession
 from callpilot.conversation.silence import SilenceWatch
 from callpilot.voice.gate import transcript_message_frame
+from callpilot.voice.keypad import KeypadEntryFrame
 
 CALLER_ACTIVITY_FRAMES = (
     UserStartedSpeakingFrame,
     ProposedUserStartedSpeakingFrame,
     InterimTranscriptionFrame,
     TranscriptionFrame,
+    KeypadEntryFrame,
 )
 WATCH_TICK_SECONDS = 0.25
 
@@ -57,14 +60,38 @@ class CallActivityObserver(BaseObserver):
         )
 
 
+def call_state_message(session: CallSession) -> dict:
+    return {
+        "type": "call_state",
+        "tier": session.tier.value,
+        "awaitingPasscode": session.is_waiting_for_a_code,
+    }
+
+
+async def announce_call_state_changes(
+    worker: PipelineWorker, session: CallSession, last_sent: dict | None
+) -> dict:
+    message = call_state_message(session)
+    if message != last_sent:
+        await worker.queue_frame(OutputTransportMessageUrgentFrame(message=message))
+    return message
+
+
 async def watch_call(
     worker: PipelineWorker, call: OpenCall, tick_seconds: float = WATCH_TICK_SECONDS
 ) -> None:
+    last_call_state: dict | None = None
     while True:
         call.takeover.release_if_supervisor_never_connected()
-        action = call.handover.next_action() or call.silence.next_action()
+        last_call_state = await announce_call_state_changes(worker, call.session, last_call_state)
+        action = (
+            call.handover.next_action()
+            or call.silence.next_action()
+            or call.passcode_watch.next_action()
+        )
         if action is not None:
             await speak_line(worker, call, action)
+            call.handover.start_if_waiting()
             if action.ends_call:
                 return
         await asyncio.sleep(tick_seconds)

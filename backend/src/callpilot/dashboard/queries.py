@@ -50,6 +50,7 @@ def _to_turn_out(turn: Turn) -> TurnOut:
         speaker=turn.speaker,
         text=turn.text,
         offset_ms=turn.offset_ms,
+        action=turn.action,
         timings=_timings_of(turn),
     )
 

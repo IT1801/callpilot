@@ -34,10 +34,16 @@ def test_demo_page_works_without_signing_in(demo_app):
 
 
 def test_config_tells_the_page_when_fake_providers_are_active(demo_app):
-    assert demo_app.client.get("/api/demo/config").json() == {"fakeProviders": True}
+    assert demo_app.client.get("/api/demo/config").json() == {
+        "fakeProviders": True,
+        "devOutbox": True,
+    }
 
 
 def test_config_tells_the_page_when_real_providers_are_active(make_demo_app):
     demo_app = make_demo_app(provider_mode="real", sarvam_api_key="key-for-test")
 
-    assert demo_app.client.get("/api/demo/config").json() == {"fakeProviders": False}
+    assert demo_app.client.get("/api/demo/config").json() == {
+        "fakeProviders": False,
+        "devOutbox": True,
+    }

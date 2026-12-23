@@ -6,6 +6,7 @@ from enum import StrEnum
 from sqlmodel import Session
 
 from callpilot.banking import accounts
+from callpilot.verification.passcode import PasscodeOutcome
 from callpilot.verification.policy import Tier
 
 LAST_FOUR_LENGTH = 4
@@ -62,8 +63,16 @@ def check(db: Session, customer_id: str, claim: Claim) -> VerificationResult:
     return VerificationResult(CHECKED_ITEMS, caller=None)
 
 
-def _issue_caller(customer_id: str) -> VerifiedCaller:
-    return VerifiedCaller(customer_id=customer_id, tier=Tier.T1, _issued_by=_ISSUER)
+def step_up(caller: object, outcome: PasscodeOutcome) -> VerifiedCaller | None:
+    """A T2 caller, only for an issued T1 caller whose passcode passed."""
+    is_issued_t1 = isinstance(caller, VerifiedCaller) and caller.tier is Tier.T1
+    if outcome is not PasscodeOutcome.PASSED or not is_issued_t1:
+        return None
+    return _issue_caller(caller.customer_id, Tier.T2)
+
+
+def _issue_caller(customer_id: str, tier: Tier = Tier.T1) -> VerifiedCaller:
+    return VerifiedCaller(customer_id=customer_id, tier=tier, _issued_by=_ISSUER)
 
 
 def _same_text(expected: str, given: str) -> bool:

@@ -78,6 +78,7 @@ const colour = (tokens: Tokens, name: string) => hexToRgb(tokens[name]);
 
 const TEXT_MINIMUM = 4.5;
 const UI_MINIMUM = 3;
+const URGENT_FLASH_PERCENT = 16;
 
 const TINTED_BADGES = [
   ["--status-live", 10],
@@ -109,6 +110,10 @@ describe.each(Object.entries(THEMES))("%s theme colour contrast", (_theme, token
 
   it.each(["--background", "--surface", "--surface-2"])("keeps muted text readable on %s", (surface) => {
     expect(contrastRatio(colour(tokens, "--muted-foreground"), colour(tokens, surface))).toBeGreaterThanOrEqual(TEXT_MINIMUM);
+  });
+
+  it.each(["--foreground", "--muted-foreground"])("keeps %s readable on the urgent flash tint", (token) => {
+    expect(contrastRatio(colour(tokens, token), tintOver(tokens, "--status-urgent", URGENT_FLASH_PERCENT))).toBeGreaterThanOrEqual(TEXT_MINIMUM);
   });
 
   it("keeps muted text readable on the selected-card surface", () => {

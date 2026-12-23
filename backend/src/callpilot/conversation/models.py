@@ -2,8 +2,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import JSON, Column, Field, SQLModel
 
+from callpilot.banking.models import CardBlockReason
 from callpilot.verification.policy import Tier
 
 
@@ -33,6 +34,7 @@ class Call(SQLModel, table=True):
     started_at: datetime
     ended_at: datetime | None = None
     consent: ConsentRecord | None = None
+    card_block_intent: CardBlockReason | None = None
 
 
 class Turn(SQLModel, table=True):
@@ -41,6 +43,7 @@ class Turn(SQLModel, table=True):
     speaker: Speaker
     text: str
     offset_ms: int
+    action: dict | None = Field(default=None, sa_column=Column(JSON))
     listening_ms: float | None = None
     deciding_ms: float | None = None
     speaking_ms: float | None = None
@@ -63,11 +66,15 @@ class RecordedTurn:
     speaker: Speaker
     text: str
     offset_ms: int
+    action: dict | None = None
 
     def as_client_message(self) -> dict:
-        return {
+        message = {
             "type": "transcript",
             "speaker": self.speaker.value,
             "text": self.text,
             "offset_ms": self.offset_ms,
         }
+        if self.action is not None:
+            message["action"] = self.action
+        return message

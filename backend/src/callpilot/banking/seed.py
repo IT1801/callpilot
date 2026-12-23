@@ -1,10 +1,13 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import Engine
 from sqlmodel import Session, select
 
 from callpilot.banking.models import (
     Account,
+    Card,
+    CardStatus,
+    CardType,
     Customer,
     Loan,
     Transaction,
@@ -68,6 +71,24 @@ LOANS = [
     ("cust-karan", True, 2_250_000, date(2026, 3, 15)),
 ]
 
+DEBIT_CARD = CardType.DEBIT
+CREDIT_CARD = CardType.CREDIT
+ACTIVE = CardStatus.ACTIVE
+BLOCKED = CardStatus.BLOCKED
+EARLIER_BLOCK = datetime(2026, 1, 15, 9, 30, tzinfo=UTC)
+
+# (customer, type, last four, status). Last fours differ from each account's last four.
+# Diya and Karan have one active card, Aarav two, Ishita one active and one blocked, Rohan none.
+CARDS = [
+    ("cust-diya", DEBIT_CARD, "6183", ACTIVE),
+    ("cust-aarav", DEBIT_CARD, "3052", ACTIVE),
+    ("cust-aarav", CREDIT_CARD, "7716", ACTIVE),
+    ("cust-ishita", DEBIT_CARD, "8847", ACTIVE),
+    ("cust-ishita", CREDIT_CARD, "2290", BLOCKED),
+    ("cust-rohan", DEBIT_CARD, "4469", BLOCKED),
+    ("cust-karan", DEBIT_CARD, "9031", ACTIVE),
+]
+
 
 def seed_customers(engine: Engine) -> None:
     with Session(engine) as session:
@@ -78,6 +99,7 @@ def seed_customers(engine: Engine) -> None:
         session.flush()
         _add_transactions(session)
         _add_loans(session)
+        _add_cards(session)
         session.commit()
 
 
@@ -125,6 +147,20 @@ def _add_loans(session: Session) -> None:
                 is_active=is_active,
                 emi_amount_paise=emi_amount_paise,
                 next_due_date=next_due_date,
+            )
+        )
+
+
+def _add_cards(session: Session) -> None:
+    for customer_id, card_type, last_four, status in CARDS:
+        session.add(
+            Card(
+                id=f"card-{customer_id}-{card_type.value}",
+                account_id=_account_id(customer_id),
+                type=card_type,
+                last_four=last_four,
+                status=status,
+                blocked_at=EARLIER_BLOCK if status is BLOCKED else None,
             )
         )
 

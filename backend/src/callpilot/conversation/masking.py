@@ -19,7 +19,7 @@ NUMBER_WORDS = (
 )
 NUMBER_TOKEN = rf"\b(?:{NUMBER_WORDS})\b|(?<!\d)(?<!XXXX )\d{{1,4}}(?:st|nd|rd|th)?(?!\d)"
 MONTH_TOKEN = rf"\b(?:{MONTH_NAMES})\b\.?"
-TOKEN_SEPARATOR = r"[\s,-]+(?:of\s+)?"
+TOKEN_SEPARATOR = r"(?:[\s,\-…]|\.{2,}|\.(?=\s))+(?:of\s+)?"
 NUMBER_RUN = re.compile(
     rf"(?:{MONTH_TOKEN}|{NUMBER_TOKEN})(?:{TOKEN_SEPARATOR}(?:{MONTH_TOKEN}|{NUMBER_TOKEN}))*",
     re.IGNORECASE,
@@ -28,6 +28,8 @@ NUMBER_TOKEN_PATTERN = re.compile(NUMBER_TOKEN, re.IGNORECASE)
 MONTH_TOKEN_PATTERN = re.compile(MONTH_TOKEN, re.IGNORECASE)
 LAST_FOUR_PATTERN = re.compile(r"\d{4}")
 NUMERIC_DATE_PATTERN = re.compile(NUMERIC_DATE)
+PUNCTUATED_DIGIT_RUN = re.compile(r"\d(?:[\W_]*\d)*")
+PASSCODE_MIN_DIGITS = 3
 MEDIUM_DIGIT_RUN = re.compile(r"(?<!\d)(?<!XXXX )\d{5,8}(?!\d)")
 
 
@@ -51,6 +53,16 @@ def mask_verification_values_in(text: str) -> str:
     return NUMBER_RUN.sub(_mask_run_that_looks_like_a_value, without_digit_runs)
 
 
+def mask_passcode_material_in(text: str) -> str:
+    without_digit_runs = PUNCTUATED_DIGIT_RUN.sub(_mask_run_of_code_digits, text)
+    return mask_verification_values_in(without_digit_runs)
+
+
+def contains_spoken_number_run(text: str) -> bool:
+    """While waiting for the passcode: any run of digits or number words may be the code."""
+    return mask_passcode_material_in(text) != text
+
+
 def mask_exact_values(text: str, date_of_birth: date | None, last_four: str | None) -> str:
     masked = text
     for spoken_form in _spoken_forms(date_of_birth, last_four):
@@ -63,12 +75,20 @@ def mask_turn_text(
     speaker: Speaker,
     is_collecting_verification: bool,
     redact_verification_values: bool = False,
+    is_awaiting_passcode: bool = False,
 ) -> str:
     if speaker is Speaker.CUSTOMER and is_collecting_verification:
         return MASK
+    if speaker is Speaker.CUSTOMER and is_awaiting_passcode:
+        return mask_passcode_material_in(text)
     if speaker in (Speaker.CUSTOMER, Speaker.AI) and redact_verification_values:
         return mask_verification_values_in(text)
     return mask_account_numbers_in(text)
+
+
+def _mask_run_of_code_digits(match: re.Match[str]) -> str:
+    digit_count = len(re.findall(r"\d", match.group()))
+    return MASK if digit_count >= PASSCODE_MIN_DIGITS else match.group()
 
 
 def _mask_run_that_looks_like_a_value(match: re.Match[str]) -> str:

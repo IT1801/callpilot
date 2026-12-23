@@ -12,8 +12,10 @@ const badgeVariants = cva(
         success: "border-success/25 bg-success-tint text-success",
         warning: "border-warning/25 bg-warning-tint text-warning",
         danger: "border-danger/25 bg-danger-tint text-danger",
+        urgent: "border-urgent/25 bg-urgent-tint text-urgent",
         t0: "border-t0/25 bg-t0-tint text-t0",
         t1: "border-t1/25 bg-t1-tint text-t1",
+        t2: "border-t2/25 bg-t2-tint text-t2",
       },
     },
     defaultVariants: {

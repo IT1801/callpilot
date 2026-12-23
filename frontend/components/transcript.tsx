@@ -2,12 +2,13 @@
 
 import { Bot, ChevronsDown, Headset, User } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType } from "react";
+import { CardBlockedActionCard } from "@/components/card-blocked-action";
 import { Button } from "@/components/ui/button";
-import type { Speaker } from "@/lib/api-schemas";
+import type { Speaker, TurnAction } from "@/lib/api-schemas";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export type TranscriptLine = { speaker: Speaker; text: string; offsetMs?: number };
+export type TranscriptLine = { speaker: Speaker; text: string; offsetMs?: number; action?: TurnAction | null };
 
 const SPEAKER_STYLES: Record<
   Speaker,
@@ -38,6 +39,7 @@ function Bubble({ line }: { line: TranscriptLine }) {
           )}
         </p>
         <p className="mt-1 text-base break-words whitespace-pre-wrap">{line.text}</p>
+        {line.action ? <CardBlockedActionCard action={line.action} /> : null}
       </div>
     </li>
   );

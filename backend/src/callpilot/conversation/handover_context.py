@@ -3,11 +3,12 @@ from itertools import groupby
 from sqlalchemy import Engine
 from sqlmodel import Session, select
 
-from callpilot.audit.trail import AuditTrail
+from callpilot.audit.trail import AuditEvent, AuditTrail
 from callpilot.conversation.masking import mask_verification_values_in
 from callpilot.conversation.models import Call, ConsentRecord, Speaker, Turn
 from callpilot.conversation.session import CallSession
 from callpilot.escalation.handover import (
+    CardBlockHandover,
     HandoverContext,
     HandoverTurn,
     VerificationTimelineEntry,
@@ -16,6 +17,7 @@ from callpilot.verification.policy import Action
 
 LAST_TURN_COUNT = 6
 VERIFICATION_CHECK_LABEL = "Date of birth and last 4 digits of account number"
+PASSCODE_CHECK_LABEL = "One-time passcode"
 
 CONSENT_ACTION_LABELS = {
     ConsentRecord.AGREED: "Asked for recording consent: the caller agreed",
@@ -29,6 +31,10 @@ AGENT_ACTION_LABELS = {
     Action.GET_NEXT_EMI.value: "Told the caller their next EMI due date",
     Action.DECLINE_OUT_OF_SCOPE.value: "Said it could not help and offered a person",
     Action.REQUEST_HUMAN.value: "Told the caller it is connecting them to a person",
+    Action.START_CARD_BLOCK.value: "Started a card block request",
+    Action.RESEND_PASSCODE.value: "Sent a new one-time passcode",
+    Action.CHOOSE_CARD_TO_BLOCK.value: "Asked which card to block",
+    Action.BLOCK_CARD.value: "Blocked the caller's card",
 }
 
 
@@ -44,6 +50,7 @@ def collect_handover_context(
         last_turns=last_turns,
         verification_timeline=_verification_timeline(audit, session.call_id),
         agent_actions=_agent_actions(consent, session.agent_actions),
+        card_block=_card_block(session),
     )
 
 
@@ -61,15 +68,43 @@ def _to_handover_turn(turn: Turn) -> HandoverTurn:
 def _verification_timeline(
     audit: AuditTrail, call_id: str
 ) -> tuple[VerificationTimelineEntry, ...]:
-    return tuple(
-        VerificationTimelineEntry(
-            check=VERIFICATION_CHECK_LABEL,
-            result=event.details["result"],
-            at_ist=event.occurred_at_ist,
-        )
-        for event in audit.events_for_call(call_id)
-        if event.kind == "verification.result"
+    entries: list[VerificationTimelineEntry] = []
+    shown_passcode_outcomes: set[tuple[str, str]] = set()
+    for event in audit.events_for_call(call_id):
+        entry = _timeline_entry(event)
+        if entry is None or _is_repeated_passcode_outcome(event, shown_passcode_outcomes):
+            continue
+        entries.append(entry)
+    return tuple(entries)
+
+
+def _is_repeated_passcode_outcome(event: AuditEvent, shown: set[tuple[str, str]]) -> bool:
+    """The same expiry is audited again when it ends verification; show it once."""
+    if event.kind != "passcode.outcome":
+        return False
+    outcome = (event.details["result"], event.details["send_number"])
+    is_repeat = outcome in shown
+    shown.add(outcome)
+    return is_repeat
+
+
+def _timeline_entry(event: AuditEvent) -> VerificationTimelineEntry | None:
+    if event.kind == "verification.result":
+        check = VERIFICATION_CHECK_LABEL
+    elif event.kind == "passcode.outcome":
+        check = PASSCODE_CHECK_LABEL
+    else:
+        return None
+    return VerificationTimelineEntry(
+        check=check, result=event.details["result"], at_ist=event.occurred_at_ist
     )
+
+
+def _card_block(session: CallSession) -> CardBlockHandover | None:
+    request = session.card_block
+    if request is None:
+        return None
+    return CardBlockHandover(intent=request.reason, is_blocked=request.reference is not None)
 
 
 def _agent_actions(consent: ConsentRecord | None, tool_names: list[str]) -> tuple[str, ...]:

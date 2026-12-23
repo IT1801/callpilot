@@ -28,6 +28,9 @@ REASON_TEXTS = {
     EscalationReason.CONSENT_REFUSED: "The caller did not agree to the call being recorded.",
     EscalationReason.VERIFICATION_FAILED: "The caller could not be verified.",
     EscalationReason.UNRESOLVED: "The caller needs help the agent could not give.",
+    EscalationReason.PASSCODE_EXPIRED: "The one-time passcode ran out before the caller used it.",
+    EscalationReason.CARD_BLOCK_FAILED: "The agent could not complete blocking the caller's card.",
+    EscalationReason.FRAUD_REVIEW: "The caller wants a person to look at suspected card fraud.",
 }
 
 SUGGESTED_NEXT_STEPS = {
@@ -39,6 +42,14 @@ SUGGESTED_NEXT_STEPS = {
         "Verify the caller yourself before sharing any account details."
     ),
     EscalationReason.UNRESOLVED: "Pick up the question the agent could not answer.",
+    EscalationReason.PASSCODE_EXPIRED: (
+        "Verify the caller yourself before doing anything with their card."
+    ),
+    EscalationReason.CARD_BLOCK_FAILED: (
+        "The card is still active. Verify the caller, then block the card through the bank's "
+        "normal process."
+    ),
+    EscalationReason.FRAUD_REVIEW: "Go through the recent transactions with the caller.",
 }
 
 SUMMARY_SYSTEM_PROMPT = (
@@ -47,7 +58,8 @@ SUMMARY_SYSTEM_PROMPT = (
     '"reason" (one short sentence on why the call needs a person), '
     '"summary" (2 to 3 sentences on what happened so far), '
     '"next_step" (one sentence on what the supervisor should do first). '
-    "Never write account numbers, dates of birth or digits the caller said."
+    "Never write account numbers, dates of birth or digits the caller said, and never write "
+    "a passcode."
 )
 
 
@@ -63,8 +75,16 @@ def _template_summary(context: HandoverContext) -> str:
     covered = "; ".join(context.agent_actions) or "nothing yet"
     return (
         f"{REASON_TEXTS[context.reason]} Verification tier: {context.tier}. "
+        f"{_template_card_block_sentence(context)}"
         f"So far the agent did the following: {covered}."
     )
+
+
+def _template_card_block_sentence(context: HandoverContext) -> str:
+    if context.card_block is None:
+        return ""
+    intent = context.card_block.intent.value.replace("_", " ")
+    return f"The caller asked to block a card ({intent}). {context.card_block.status_label}. "
 
 
 async def template_narrator(context: HandoverContext) -> HandoverNarrative:
@@ -95,12 +115,20 @@ def render_context(context: HandoverContext) -> str:
         [
             f"Why the call needs a person: {context.reason.value}",
             f"Verification tier: {context.tier}",
+            _render_card_block(context),
             "Verification checks: " + ("; ".join(timeline) or "none"),
             "What the agent did: " + ("; ".join(context.agent_actions) or "nothing"),
             "Last turns:",
             *turns,
         ]
     )
+
+
+def _render_card_block(context: HandoverContext) -> str:
+    if context.card_block is None:
+        return "Card block: the caller did not ask for one"
+    intent = context.card_block.intent.value.replace("_", " ")
+    return f"Card block: the caller reported {intent}. {context.card_block.status_label}."
 
 
 def parse_narrative(reply: str) -> HandoverNarrative:
