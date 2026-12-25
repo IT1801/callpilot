@@ -2,6 +2,15 @@ from collections.abc import Callable, Mapping
 
 from callpilot.conversation import lines
 from callpilot.conversation.card_block_flow import handle_block_card
+from callpilot.conversation.outbound_handlers import (
+    handle_answer_right_party,
+    handle_outbound_decline,
+)
+from callpilot.conversation.promise_flow import (
+    handle_decline_to_promise,
+    handle_propose_promise,
+    handle_record_promise,
+)
 from callpilot.conversation.session import CallSession
 from callpilot.conversation.states import CallState
 from callpilot.conversation.tool_handlers import (
@@ -34,6 +43,9 @@ TOOL_HANDLERS: dict[str, ToolHandler] = {
     Action.START_CARD_BLOCK: handle_start_card_block,
     Action.RESEND_PASSCODE: handle_resend_passcode,
     Action.CHOOSE_CARD_TO_BLOCK: handle_choose_card_to_block,
+    Action.ANSWER_RIGHT_PARTY: handle_answer_right_party,
+    Action.OUTBOUND_DECLINE: handle_outbound_decline,
+    Action.PROPOSE_PROMISE: handle_propose_promise,
 }
 
 CodeActionHandler = Callable[[ToolEnvironment, CallSession], ToolOutcome]
@@ -47,11 +59,18 @@ CODE_ACTION_HANDLERS: dict[str, CodeActionHandler] = {
     Action.BLOCK_CARD: handle_block_card,
     Action.RESEND_PASSCODE: _without_arguments(handle_resend_passcode),
     Action.REQUEST_HUMAN: _without_arguments(handle_request_human),
+    Action.ANSWER_RIGHT_PARTY: _without_arguments(handle_answer_right_party),
+    Action.RECORD_PROMISE: handle_record_promise,
+    Action.DECLINE_TO_PROMISE: handle_decline_to_promise,
 }
 
 CODE_ONLY_ACTIONS_BY_STATE: dict[CallState, frozenset[str]] = {
     CallState.CONFIRMING_CARD_BLOCK: frozenset({Action.BLOCK_CARD, Action.REQUEST_HUMAN}),
     CallState.T2_VERIFIED: frozenset({Action.REQUEST_HUMAN}),
+    CallState.RIGHT_PARTY_CHECK: frozenset({Action.ANSWER_RIGHT_PARTY}),
+    CallState.CONFIRMING_PROMISE: frozenset(
+        {Action.RECORD_PROMISE, Action.DECLINE_TO_PROMISE, Action.REQUEST_HUMAN}
+    ),
     CallState.AWAITING_PASSCODE: frozenset({Action.RESEND_PASSCODE, Action.REQUEST_HUMAN}),
 }
 

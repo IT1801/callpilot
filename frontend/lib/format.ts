@@ -1,6 +1,10 @@
 const INDIA_TIME_ZONE = "Asia/Kolkata";
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
+const PAISE_PER_RUPEE = 100;
+
+const wholeRupeeFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+const rupeeAndPaiseFormat = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: INDIA_TIME_ZONE,
@@ -16,6 +20,15 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
   second: "2-digit",
   hourCycle: "h23",
 });
+
+export function formatRupees(rupees: number): string {
+  const format = Number.isInteger(rupees) ? wholeRupeeFormat : rupeeAndPaiseFormat;
+  return `₹${format.format(rupees)}`;
+}
+
+export function formatRupeesFromPaise(paise: number): string {
+  return formatRupees(paise / PAISE_PER_RUPEE);
+}
 
 export function formatIstDate(isoTimestamp: string): string {
   return dateFormat.format(new Date(isoTimestamp));

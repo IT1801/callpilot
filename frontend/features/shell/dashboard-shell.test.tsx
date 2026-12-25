@@ -46,6 +46,24 @@ describe("dashboard shell navigation", () => {
     expect(nav.querySelector('a[href="/escalations"]')).toHaveTextContent("Escalations");
   });
 
+  it("links to Campaigns", () => {
+    const nav = renderAt("/calls");
+
+    expect(nav.querySelector('a[href="/campaigns"]')).toHaveTextContent("Campaigns");
+  });
+
+  it("marks Campaigns as the current page on the campaign list", () => {
+    expect(currentLinks(renderAt("/campaigns"))).toEqual(["Campaigns"]);
+  });
+
+  it("keeps Campaigns current on the new campaign page", () => {
+    expect(currentLinks(renderAt("/campaigns/new"))).toEqual(["Campaigns"]);
+  });
+
+  it("keeps Campaigns current on a single campaign's page", () => {
+    expect(currentLinks(renderAt("/campaigns/abc123"))).toEqual(["Campaigns"]);
+  });
+
   it("links to Card security", () => {
     const nav = renderAt("/calls");
 

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiPost } from "./api";
 
+const sentRequest = () => vi.mocked(fetch).mock.calls[0][1] as RequestInit;
+
 function respondWith(status: number, body: unknown, statusText = "Status text") {
   vi.stubGlobal(
     "fetch",
@@ -70,5 +72,36 @@ describe("api errors", () => {
     respondWith(200, { audioTicket: "t" });
 
     await expect(apiPost("/escalations/e1/accept")).resolves.toEqual({ audioTicket: "t" });
+  });
+
+  describe("request bodies", () => {
+    it("sends a FormData body untouched, with no content-type so the browser adds the multipart boundary", async () => {
+      respondWith(201, { id: "c1" });
+      const form = new FormData();
+      form.append("name", "December reminders");
+
+      await apiPost("/campaigns", form);
+
+      expect(sentRequest().body).toBe(form);
+      expect(sentRequest().headers).toBeUndefined();
+    });
+
+    it("sends other bodies as JSON with a JSON content-type", async () => {
+      respondWith(200, {});
+
+      await apiPost("/softphone/decline", { ticket: "t1" });
+
+      expect(sentRequest().headers).toEqual({ "Content-Type": "application/json" });
+      expect(sentRequest().body).toBe(JSON.stringify({ ticket: "t1" }));
+    });
+
+    it("sends no body and no headers when there is none", async () => {
+      respondWith(204, undefined);
+
+      await apiPost("/campaigns/c1/run");
+
+      expect(sentRequest().body).toBeUndefined();
+      expect(sentRequest().headers).toBeUndefined();
+    });
   });
 });

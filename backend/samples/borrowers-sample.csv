@@ -1,0 +1,4 @@
+customer_id,loan_id,overdue_amount,overdue_since,timezone
+cust-aarav,loan-cust-aarav,36900.00,2026-11-05,
+cust-diya,loan-cust-diya,12500,2026-12-01,Asia/Kolkata
+cust-karan,loan-cust-karan,45000,2026-10-15,Asia/Dubai

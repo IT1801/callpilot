@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiGet, apiPost } from "@/lib/api";
 import type { OutboxMessage } from "@/lib/api-schemas";
-import { connectDemoCall, type DemoCallDependencies, type DemoCallHandle } from "./demo-call-client";
+import { connectCall, type CallDependencies, type CallHandle } from "@/features/call/call-client";
 import { DemoCallScreen } from "./demo-call-screen";
 
 vi.mock("@/lib/api", async (importOriginal) => ({
@@ -11,7 +11,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));
-vi.mock("./demo-call-client", () => ({ connectDemoCall: vi.fn() }));
+vi.mock("@/features/call/call-client", () => ({ connectCall: vi.fn() }));
 
 const customers = [
   { id: "cust-aarav", name: "Aarav Mehta", maskedPhone: "+91 ••••• 43210" },
@@ -20,8 +20,8 @@ const customers = [
 const diyaText: OutboxMessage = { id: 1, toMaskedPhone: "+91 ••••• 55678", body: "Code 482915", sentAt: "2026-12-22T09:45:30Z" };
 const aaravText: OutboxMessage = { id: 2, toMaskedPhone: "+91 ••••• 43210", body: "Code 111222", sentAt: "2026-12-22T09:45:30Z" };
 
-let deps: DemoCallDependencies;
-let handle: { [K in keyof DemoCallHandle]: ReturnType<typeof vi.fn> };
+let deps: CallDependencies;
+let handle: { [K in keyof CallHandle]: ReturnType<typeof vi.fn> };
 let outboxByCustomer: Record<string, OutboxMessage[]>;
 let outboxStatus: number | null;
 
@@ -39,9 +39,9 @@ function arrangeBackend({ devOutbox = true, config = { fakeProviders: true, devO
   });
   vi.mocked(apiPost).mockResolvedValue({ ticket: "t" });
   handle = { hangUp: vi.fn(), sendFakeUtterance: vi.fn(), sendDtmf: vi.fn() };
-  vi.mocked(connectDemoCall).mockImplementation(async (given) => {
+  vi.mocked(connectCall).mockImplementation(async (given) => {
     deps = given;
-    return handle as unknown as DemoCallHandle;
+    return handle as unknown as CallHandle;
   });
 }
 

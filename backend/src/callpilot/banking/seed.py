@@ -23,6 +23,7 @@ NOVA_BANK_CUSTOMERS = [
     ("cust-rohan", "Rohan Deshmukh", "+91 99887 10234", "501200002095"),
     ("cust-ishita", "Ishita Banerjee", "+91 90012 88451", "501200009918"),
     ("cust-karan", "Karan Malhotra", "+91 97001 66329", "501200005507"),
+    ("cust-vikram", "Vikram Sethi", "+91 98450 77132", "501200003176"),
 ]
 
 DATES_OF_BIRTH = {
@@ -31,6 +32,7 @@ DATES_OF_BIRTH = {
     "cust-rohan": date(1985, 1, 5),
     "cust-ishita": date(1994, 11, 30),
     "cust-karan": date(1979, 7, 18),
+    "cust-vikram": date(1983, 2, 27),
 }
 
 BALANCES_PAISE = {
@@ -39,6 +41,7 @@ BALANCES_PAISE = {
     "cust-rohan": 125_075,
     "cust-ishita": 9_876_543,
     "cust-karan": 3_150_025,
+    "cust-vikram": 2_750_000,
 }
 
 # (customer, posted on, description, amount in paise, direction). Aarav has six, so the
@@ -69,6 +72,7 @@ LOANS = [
     ("cust-diya", True, 925_050, date(2026, 3, 10)),
     ("cust-ishita", False, 640_000, date(2025, 12, 5)),
     ("cust-karan", True, 2_250_000, date(2026, 3, 15)),
+    ("cust-vikram", True, 1_525_000, date(2026, 3, 20)),
 ]
 
 DEBIT_CARD = CardType.DEBIT

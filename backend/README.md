@@ -15,7 +15,7 @@ uv run uvicorn callpilot.app:create_app --factory --port 8000   # or: uv run pyt
 - OpenAPI schema: `http://localhost:8000/openapi.json` (docs UI at `/docs`).
 - Seeded supervisors (password from `CALLPILOT_SEED_PASSWORD`): `priya.nair@novabank.example`,
   `meera.iyer@novabank.example`.
-- Seeded "Calling as" customers: five fictional Nova Bank customers (`GET /api/demo/customers`).
+- Seeded "Calling as" customers: six fictional Nova Bank customers (the sixth, Vikram Sethi, has an active loan and no cards or transactions) (`GET /api/demo/customers`).
 - `CALLPILOT_PROVIDERS=real` needs `SARVAM_API_KEY`.
 - The seeded customers have a date of birth, balance, transactions and EMI (see
   `src/callpilot/banking/seed.py`). Seeding only runs on an empty database, so after pulling a schema
@@ -36,6 +36,72 @@ uv run uvicorn callpilot.app:create_app --factory --port 8000   # or: uv run pyt
   (`voice/fake_brain.py`), so typing into the demo-call text box plays the full flow: ask for the
   balance, give a date of birth such as `12 April 1988` and the last 4 digits, then ask for
   transactions, "more", or the EMI. Tests script it with `FakeLLMService(replies=[FakeToolCall(...), "text"])`.
+
+- **Phase 3 changes the schema (no migrations): delete `backend/callpilot.db` before starting.** It adds campaigns,
+  borrowers, call attempts, promises to pay and contact holds, plus `call.direction` and `call.campaign_id`.
+- `CALLPILOT_RING_TIMEOUT_SECONDS` (default `30`): how long a softphone rings before the attempt counts as "No answer".
+- `CALLPILOT_DEMO_CLOCK_OFFSET` (dev only, signed whole minutes such as `600`; empty means off): shifts the clock of the
+  whole app, so calling hours and attempt times can be shown at any time of day. Anything else stops startup.
+
+## Outbound reminder call (Phase 3)
+
+A signed-in user uploads a borrower list, creates a campaign and starts a run. The run dials the borrowers one at a time,
+in file order. In the demo the call rings on a borrower "softphone"; answering opens the same voice pipeline as the demo
+call. The agent asks for recording consent and "May I speak with {first name}?", verifies date of birth plus the last
+4 digits, sends a passcode, and only after the keypad passcode passes does it say what is overdue. It then asks for an
+amount and date, reads them back, and records the promise only after code hears a plain "yes".
+
+Sample files: `samples/borrowers-sample.csv` (Aarav, Diya, and Karan in `Asia/Dubai`) and `samples/borrowers-with-errors.csv` (one row for each row-level error). **A new customer was seeded, so delete `backend/callpilot.db` once more.** Columns: `customer_id`,
+`loan_id`, `overdue_amount`, `overdue_since`, optional `timezone`. A borrower outside 08:00 to 19:00 in their own time is
+skipped and the row says "Skipped: outside calling hours".
+
+Play it in fake mode (`CALLPILOT_PROVIDERS=fake`):
+
+1. Sign in, then `POST /api/campaigns` with a `name` and the sample `file` (multipart). Keep the returned `id`.
+2. Play the borrower's softphone: open `GET /api/softphone/events?customerId=cust-aarav` (Server-Sent Events). It must
+   stay open, or the run records "No answer" at once.
+3. `POST /api/campaigns/{id}/run`. The stream sends `{"type":"ringing","ticket":"...","caller":"Nova Bank"}`.
+4. Open `ws://localhost:8000/ws/softphone?ticket=<ticket>` (same frames as the demo call) and send `fake_utterance`
+   messages: `yes`, `it's me`, `12 April 1988 and 4821`. Read the passcode from `GET /api/dev/outbox?customerId=cust-aarav`
+   and send it as a `dtmf` message. Then say `5000 by 2027-01-10` (any date from today to 14 days ahead) and `yes`.
+5. `GET /api/campaigns/{id}` shows the borrower row as `promise_to_pay` with the amount and date.
+
+**Contact rules (the product enforces them, not the script).** All times are the app clock (shifted by
+`CALLPILOT_DEMO_CLOCK_OFFSET` when set). Before every dial the run engine checks, in this order: a final outcome in this
+campaign (never dialled again), a contact hold, the attempt cap, then calling hours.
+
+- Calling hours: 08:00 up to (not including) 19:00 in the borrower's timezone (`Asia/Kolkata` when empty). A call that
+  started inside the hours is never cut off at 19:00.
+- Cap, counted per borrower across all campaigns, every attempt whatever its outcome (answered, no answer, declined,
+  failed, still pending): at most 1 per IST calendar day (frees up at the next IST midnight) and 3 in the last 7 x 24 hours
+  (frees up when the third-newest attempt is 7 days old). A skipped borrower uses no attempt. The attempt is saved before the
+  softphone rings.
+- Skip labels on the borrower row: "Skipped: outside calling hours", "Skipped: daily limit reached", "Skipped: weekly limit
+  reached". The row also carries `attemptsLast7Days` and `nextEligibleIst`, which is the later of the cap release and the next
+  calling window in the borrower's timezone.
+
+**Campaign detail rows** carry `skipReason` and `nextEligibleIst` from the same live decision (a borrower who could be dialled
+now has neither), plus `attemptsLast7Days` and `lastCallId` (the call detail link). `GET /api/calls` and `GET /api/calls/{id}`
+add `direction: "outbound"` and `campaignName` for outbound calls only; inbound calls omit both keys.
+
+**Stop run.** `POST /api/campaigns/{id}/stop` answers 202, or 409 `{code: "not_running", message: "This campaign is not
+running"}` (404 for an unknown id). No more borrowers are dialled, a call already answered finishes normally, and a ring
+nobody has answered is cancelled and recorded as "No answer" (it still counts as an attempt). The campaign then shows
+"Stopped" and can be run again. Only one run can be active across all campaigns: a second start gets 409 `run_in_progress`.
+
+**Demo clock.** `GET /api/campaigns/clock` (signed in) returns `{isShifted, nowIst}`. `isShifted` is true whenever
+`CALLPILOT_DEMO_CLOCK_OFFSET` is set. Inbound demo calls keep working while a run is active.
+
+`POST /api/softphone/decline {ticket}` declines a ring. Declining, 30 s without an answer or no open softphone all give
+"No answer". Only one run can be active at a time (409 `run_in_progress`).
+
+- **Warning: `GET /api/softphone/events`, `POST /api/softphone/decline` and `/ws/softphone` need no sign-in.** Like the dev
+  outbox, anyone who can reach the backend can listen for a borrower's ring and answer it with the single-use ticket. They
+  would still have to pass date of birth, digits and the passcode before hearing anything about the loan, but the passcode is
+  readable from the dev outbox. Do not expose these on a shared or deployed instance.
+- Nothing about the loan is spoken, sent to the model, recorded or logged before the passcode passes.
+- Not built yet: richer right-party answers
+  (Slice 4), re-asking out-of-range promises (Slice 5), and dispute and stop calling (Slice 6).
 
 ## Checks
 
@@ -63,6 +129,14 @@ uv run pytest
 | `GET /api/demo/customers` | none | `[{id, name, maskedPhone}]` |
 | `GET /api/dev/outbox?customerId=` | none | `[{id, toMaskedPhone, body, sentAt}]`, newest first, at most 50 per customer, in memory only. The route does not exist (404) when `CALLPILOT_DEV_OUTBOX` is off |
 | `POST /api/demo/tickets` `{customerId}` | none | `{ticket}`, valid 30 s, single use |
+| `POST /api/campaigns/preview` (multipart `file`) | cookie | 200 `{fileName, rowCount, errors:[{row, message}]}`; show a row error as `Row {row}: {message}`. `row` is null for a whole-file error (show `message` alone); 413 over 1 MB |
+| `POST /api/campaigns` (multipart `name`, `file`) | cookie | 201 campaign `{id, name, createdAtIst, status, borrowerCount}`; 422 `{errors, nameError?}` |
+| `GET /api/campaigns`, `GET /api/campaigns/{id}` | cookie | list newest first; detail with `attempted`, `total`, `callsMade`, `outcomeCounts` and `borrowers[]` |
+| `POST /api/campaigns/{id}/run` | cookie | 202; 409 `{code: "run_in_progress" or "campaign_finished", message}`; 404 |
+| `POST /api/campaigns/{id}/stop` | cookie | 202; 409 `{code: "not_running", message}`; 404 |
+| `GET /api/campaigns/clock` | cookie | `{isShifted, nowIst}` |
+| `GET /api/softphone/events?customerId=` | none | SSE ring stream: `ringing {ticket, caller}` and `ring_ended` |
+| `POST /api/softphone/decline` `{ticket}` | none | 204 |
 
 ### Sign-in throttle
 

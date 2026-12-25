@@ -79,3 +79,42 @@ describe("Call detail page: stored turns", () => {
     expect(await screen.findByText("T2 Verified")).toBeVisible();
   });
 });
+
+describe("Call detail page: direction", () => {
+  beforeEach(() => vi.mocked(apiGet).mockReset());
+
+  it("marks an outbound call with 'Outbound reminder' and the campaign name", async () => {
+    vi.mocked(apiGet).mockResolvedValue({ ...callWith([]), direction: "outbound", campaignName: "December reminders" });
+
+    render(<CallDetailView callId="call-1" />);
+
+    expect(await screen.findByText("Outbound reminder · December reminders")).toBeVisible();
+  });
+
+  it("does not mark an inbound call as an outbound reminder", async () => {
+    vi.mocked(apiGet).mockResolvedValue({ ...callWith([]), direction: "inbound", campaignName: null });
+
+    render(<CallDetailView callId="call-1" />);
+    await screen.findByRole("heading", { name: "Diya Kapoor" });
+
+    expect(screen.queryByText(/Outbound reminder/)).not.toBeInTheDocument();
+  });
+
+  it("does not mark an inbound call as an outbound reminder even if a campaign name came with it", async () => {
+    vi.mocked(apiGet).mockResolvedValue({ ...callWith([]), direction: "inbound", campaignName: "December reminders" });
+
+    render(<CallDetailView callId="call-1" />);
+    await screen.findByRole("heading", { name: "Diya Kapoor" });
+
+    expect(screen.queryByText(/Outbound reminder/)).not.toBeInTheDocument();
+  });
+
+  it("treats a call with no direction as inbound", async () => {
+    vi.mocked(apiGet).mockResolvedValue(callWith([]));
+
+    render(<CallDetailView callId="call-1" />);
+    await screen.findByRole("heading", { name: "Diya Kapoor" });
+
+    expect(screen.queryByText(/Outbound reminder/)).not.toBeInTheDocument();
+  });
+});

@@ -95,6 +95,8 @@ async def speak_exact(
     for message in transcript_message_frame(ai_turn):
         await processor.push_frame(message)
     await processor.push_frame(TTSSpeakFrame(reply.text, append_to_context=False))
+    if reply.ends_call:
+        session.wrap_up()
     handover.start_if_waiting()
 
 
@@ -153,7 +155,9 @@ class ConversationGate(FrameProcessor):
     async def _run_code_action(self, reply: RunCodeAction) -> None:
         outcome = run_code_action(self._environment, self._session, reply.action)
         if outcome.say is not None:
-            await self._speak_exact(SpeakExact(outcome.say, action=outcome.action))
+            await self._speak_exact(
+                SpeakExact(outcome.say, action=outcome.action, ends_call=outcome.ends_call)
+            )
 
     async def _ask_llm(self, reply: AskLLM, frame: TranscriptionFrame) -> None:
         await self.push_frame(LLMSetToolsFrame(tools=to_tools_schema(reply.tools)))

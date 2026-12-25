@@ -1,4 +1,4 @@
-def test_demo_lists_the_five_fictional_customers_by_name(demo_app):
+def test_demo_lists_the_six_fictional_customers_by_name(demo_app):
     customers = demo_app.client.get("/api/demo/customers").json()
 
     assert [c["name"] for c in customers] == [
@@ -7,6 +7,7 @@ def test_demo_lists_the_five_fictional_customers_by_name(demo_app):
         "Ishita Banerjee",
         "Karan Malhotra",
         "Rohan Deshmukh",
+        "Vikram Sethi",
     ]
 
 
@@ -47,3 +48,11 @@ def test_config_tells_the_page_when_real_providers_are_active(make_demo_app):
         "fakeProviders": False,
         "devOutbox": True,
     }
+
+
+def test_vikram_is_the_sixth_customer_with_a_masked_phone_and_an_id_a_call_can_use(demo_app):
+    customers = demo_app.client.get("/api/demo/customers").json()
+
+    assert len(customers) == 6
+    vikram = next(c for c in customers if c["name"] == "Vikram Sethi")
+    assert vikram == {"id": "cust-vikram", "name": "Vikram Sethi", "maskedPhone": "+91 ••••• 77132"}

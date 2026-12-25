@@ -36,3 +36,16 @@ export type OutboxMessage = Schemas["OutboxMessageOut"];
 // The API types a stored turn's action as an open object; the only kind the backend writes is card_blocked.
 export type Turn = Omit<Schemas["TurnOut"], "action"> & { action?: TurnAction | null };
 export type CallDetail = Omit<Schemas["CallDetail"], "turns"> & { turns: Turn[] };
+export type CallDirection = Schemas["CallDirection"];
+
+export type CampaignSummary = Schemas["CampaignOut"];
+export type CampaignStatus = Schemas["CampaignStatus"];
+export type CampaignDetail = Omit<Schemas["CampaignDetailOut"], "borrowers"> & { borrowers: BorrowerRow[] };
+export type BorrowerRow = Schemas["BorrowerRowOut"];
+export type CampaignClock = Schemas["ClockOut"];
+export type CampaignOutcomeCounts = Schemas["OutcomeCountsOut"];
+export type UploadPreview = Schemas["UploadPreviewOut"];
+export type UploadError = Schemas["UploadErrorOut"];
+export type CampaignRefusal = Schemas["CampaignRefusalOut"];
+export type RunRefusal = Schemas["RunRefusal"];
+export type StopRefusal = RunRefusal;

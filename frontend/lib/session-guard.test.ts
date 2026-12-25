@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SESSION_COOKIE, SIGN_IN_PATH, shouldRedirectToSignIn } from "./session-guard";
 
 describe("shouldRedirectToSignIn", () => {
-  it.each(["/calls", "/calls/abc123", "/escalations", "/"])(
+  it.each(["/calls", "/calls/abc123", "/escalations", "/campaigns", "/campaigns/new", "/campaigns/abc123", "/"])(
     "sends a visitor without a session cookie from %s to sign-in",
     (path) => {
       expect(shouldRedirectToSignIn(path, false)).toBe(true);
@@ -22,6 +22,15 @@ describe("shouldRedirectToSignIn", () => {
 
   it("lets customers open the demo call page without signing in", () => {
     expect(shouldRedirectToSignIn("/demo-call", false)).toBe(false);
+  });
+
+  it("lets a borrower open the softphone page without signing in", () => {
+    expect(shouldRedirectToSignIn("/softphone", false)).toBe(false);
+  });
+
+  it("does not treat a look-alike of the softphone path as public", () => {
+    expect(shouldRedirectToSignIn("/softphones", false)).toBe(true);
+    expect(shouldRedirectToSignIn("/campaigns/softphone", false)).toBe(true);
   });
 
   it("does not treat look-alike paths as public", () => {

@@ -86,6 +86,6 @@ def _verify(environment: ToolEnvironment, session: CallSession) -> ToolOutcome:
         session.mark_verification_failed()
         return ToolOutcome.spoken("not_verified", lines.COULD_NOT_VERIFY)
     session.mark_verified(result.caller)
-    if session.card_block is not None and environment.card_block is not None:
+    if session.needs_step_up and environment.card_block is not None:
         return begin_passcode(environment, session)
     return ToolOutcome.spoken("verified", lines.VERIFIED)

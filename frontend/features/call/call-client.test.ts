@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectDemoCall, type DemoCallDependencies } from "./demo-call-client";
+import { connectCall, type CallDependencies } from "./call-client";
 
 class FakeSocket {
   readyState: number = WebSocket.OPEN;
@@ -18,8 +18,8 @@ let socket: FakeSocket;
 vi.mock("@/lib/audio/open-socket", () => ({ openSocket: async () => socket }));
 vi.mock("@/lib/audio/pcm-player", () => ({ createPcmPlayer: () => ({ play: vi.fn(), stop: vi.fn() }) }));
 
-async function connect(overrides: Partial<DemoCallDependencies> = {}) {
-  const deps: DemoCallDependencies = {
+async function connect(overrides: Partial<CallDependencies> = {}) {
+  const deps: CallDependencies = {
     socketUrl: "ws://test",
     createSocket: () => socket as unknown as WebSocket,
     createAudioContext: () => ({ close: vi.fn() }) as unknown as AudioContext,
@@ -29,12 +29,12 @@ async function connect(overrides: Partial<DemoCallDependencies> = {}) {
     onClosed: vi.fn(),
     ...overrides,
   };
-  const handle = await connectDemoCall(deps);
+  const handle = await connectCall(deps);
   const dtmfSent = () => socket.sentMessages().filter((message) => message.type === "dtmf");
   return { handle, deps, dtmfSent };
 }
 
-describe("demo call client", () => {
+describe("call client", () => {
   beforeEach(() => {
     socket = new FakeSocket();
   });

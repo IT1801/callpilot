@@ -18,6 +18,7 @@ from callpilot.conversation.handover_flow import HandoverFlow, HandoverServices
 from callpilot.conversation.masking import mask_exact_values, mask_turn_text
 from callpilot.conversation.models import (
     Call,
+    CallDirection,
     CallStatus,
     ConsentRecord,
     RecordedTurn,
@@ -26,6 +27,8 @@ from callpilot.conversation.models import (
     Tier,
     Turn,
 )
+from callpilot.conversation.outbound import OutboundCall, OutboundEnvironment
+from callpilot.conversation.outbound_flow import OutboundFlow
 from callpilot.conversation.passcode_flow import PasscodeExpiryWatch
 from callpilot.conversation.session import CallSession
 from callpilot.conversation.silence import SilenceWatch
@@ -259,6 +262,7 @@ class OpenCall:
     silence: SilenceWatch
     takeover: TakeoverFlow
     passcode_watch: PasscodeExpiryWatch
+    outbound: OutboundFlow | None = None
 
 
 class CallDesk:
@@ -288,11 +292,16 @@ class CallDesk:
         )
 
     def open_call(self, customer_id: str) -> OpenCall:
+        return self._open(customer_id, None)
+
+    def open_outbound_call(self, customer_id: str, outbound: OutboundCall) -> OpenCall:
+        return self._open(customer_id, outbound)
+
+    def _open(self, customer_id: str, outbound: OutboundCall | None) -> OpenCall:
         call_id = uuid.uuid4().hex[:12]
-        call = Call(id=call_id, customer_id=customer_id, started_at=as_utc(self._clock()))
-        with Session(self._engine) as db:
-            db.add(call)
-            db.commit()
+        self._save_new_call(call_id, customer_id, outbound)
+        if outbound is not None:
+            outbound.link.call_opened(call_id)
         logger.info(f"event=call.started call_id={call_id}")
         self._publish({"type": "call.updated", "callId": call_id})
         recorder = CallRecorder(call_id, self._engine, self._clock, self._audit, self._publish)
@@ -302,8 +311,14 @@ class CallDesk:
             recorder.mask_heard_values_in_last_customer_turn,
             recorder.record_tool_refusal,
             self._card_block_environment(call_id, recorder),
+            OutboundEnvironment(outbound.link, self._clock) if outbound else None,
         )
-        session = CallSession(call_id, customer_id)
+        session = CallSession(
+            call_id,
+            customer_id,
+            direction=CallDirection.OUTBOUND if outbound else CallDirection.INBOUND,
+            outbound=outbound,
+        )
         handover = HandoverFlow(
             session,
             self._engine,
@@ -321,7 +336,17 @@ class CallDesk:
             SilenceWatch(self._clock),
             takeover,
             PasscodeExpiryWatch(session, environment, self._clock),
+            OutboundFlow(session, outbound.link) if outbound else None,
         )
+
+    def _save_new_call(self, call_id: str, customer_id: str, outbound: OutboundCall | None) -> None:
+        call = Call(id=call_id, customer_id=customer_id, started_at=as_utc(self._clock()))
+        if outbound is not None:
+            call.direction = CallDirection.OUTBOUND
+            call.campaign_id = outbound.link.campaign_id
+        with Session(self._engine) as db:
+            db.add(call)
+            db.commit()
 
     def _card_block_environment(
         self, call_id: str, recorder: CallRecorder

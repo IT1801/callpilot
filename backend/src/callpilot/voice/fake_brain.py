@@ -36,6 +36,19 @@ DAY_MONTH_NAME_YEAR = re.compile(
 )
 MONTH_NAME_DAY_YEAR = re.compile(r"([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})")
 FOUR_DIGITS = re.compile(r"(?<!\d)\d{4}(?!\d)")
+RIGHT_PARTY_PHRASES = (
+    ("wrong number", "wrong_number"),
+    ("why", "asks_why"),
+    ("she's out", "not_available"),
+    ("he's out", "not_available"),
+    ("not here", "not_available"),
+    ("not available", "not_available"),
+    ("it's me", "it_is_me"),
+    ("it is me", "it_is_me"),
+    ("speaking", "it_is_me"),
+    ("yes", "it_is_me"),
+)
+PROMISE = re.compile(r"(\d[\d,]*)\D{0,12}?(\d{4}-\d{2}-\d{2})")
 CARD_SELECTION = re.compile(r"\b(?:all|both|every|debit|credit)\b|(?<!\d)\d{4}(?!\d)")
 
 
@@ -60,6 +73,9 @@ def _react_to_caller(text: str, tool_names: Collection[str]) -> FakeReply:
     lowered = text.lower()
     if CARD_SELECTION.search(lowered) and "choose_card_to_block" in tool_names:
         return FakeToolCall("choose_card_to_block", {"selection": text})
+    outbound_call = _outbound_tool_call(text, lowered, tool_names)
+    if outbound_call is not None:
+        return outbound_call
     heard = _heard_verification_items(text)
     if heard and "collect_verification" in tool_names:
         return FakeToolCall("collect_verification", heard)
@@ -75,9 +91,28 @@ def _react_to_caller(text: str, tool_names: Collection[str]) -> FakeReply:
     account_call = _account_tool_call(lowered, tool_names)
     if account_call is not None:
         return account_call
+    if "outbound_decline" in tool_names:
+        return FakeToolCall(
+            "outbound_decline", {"topic": "card_block" if "card" in lowered else "other"}
+        )
     if "decline_out_of_scope" in tool_names:
         return FakeToolCall("decline_out_of_scope")
     return DEFAULT_REPLY
+
+
+def _outbound_tool_call(
+    text: str, lowered: str, tool_names: Collection[str]
+) -> FakeToolCall | None:
+    if "answer_right_party" in tool_names:
+        answer = next((value for phrase, value in RIGHT_PARTY_PHRASES if phrase in lowered), None)
+        return FakeToolCall("answer_right_party", {"answer": answer or "unclear"})
+    promise = PROMISE.search(text)
+    if promise and "propose_promise" in tool_names:
+        amount = int(promise.group(1).replace(",", ""))
+        return FakeToolCall(
+            "propose_promise", {"amount_rupees": amount, "promise_date": promise.group(2)}
+        )
+    return None
 
 
 def _card_block_reason(lowered: str) -> str | None:

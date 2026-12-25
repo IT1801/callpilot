@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from loguru import logger
@@ -111,10 +111,10 @@ class HandoverFlow:
 
     async def _narrate(self, context: HandoverContext) -> HandoverNarrative:
         try:
-            return await self._services.narrate(context)
+            return await self._services.narrate(replace(context, outbound=None))
         except Exception as error:  # noqa: BLE001 - a failed summary must never lose the escalation
             logger.warning(f"Handover narrator failed, using the template: {type(error).__name__}")
-            return template_narrative(context)
+            return template_narrative(replace(context, outbound=None))
 
     def _expire_hold_when_due(self) -> None:
         if self._hold_deadline is not None and self._now() >= self._hold_deadline:

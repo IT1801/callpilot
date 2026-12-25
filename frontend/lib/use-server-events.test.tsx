@@ -102,7 +102,25 @@ describe("server event stream", () => {
     expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "escalation.updated", escalationId: "e1" }));
   });
 
-  it.each(["call.updated", "turn.added", "turn.timed", "escalation.created", "escalation.updated"])(
+  it("passes campaign.updated events, with the campaign id, to the handler", () => {
+    const onEvent = vi.fn();
+    render(<Listener onEvent={onEvent} />);
+
+    act(() => stream().emit("campaign.updated", { type: "campaign.updated", campaignId: "camp-1" }));
+
+    expect(onEvent).toHaveBeenCalledWith({ type: "campaign.updated", campaignId: "camp-1" });
+  });
+
+  it("leaves callId undefined on an event that carries none", () => {
+    const onEvent = vi.fn();
+    render(<Listener onEvent={onEvent} />);
+
+    act(() => stream().emit("campaign.updated", { type: "campaign.updated", campaignId: "camp-1" }));
+
+    expect(onEvent.mock.calls[0][0].callId).toBeUndefined();
+  });
+
+  it.each(["call.updated", "turn.added", "turn.timed", "escalation.created", "escalation.updated", "campaign.updated"])(
     "listens for %s events",
     (type) => {
       render(<Listener onEvent={() => {}} />);

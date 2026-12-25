@@ -12,6 +12,9 @@ class CallState(StrEnum):
     VERIFICATION_FAILED = "verification_failed"
     AWAITING_HUMAN = "awaiting_human"
     HANDED_OVER = "handed_over"
+    WRAPPING_UP = "wrapping_up"
+    RIGHT_PARTY_CHECK = "right_party_check"
+    CONFIRMING_PROMISE = "confirming_promise"
 
 
 STATES_EXPECTING_CALLER_SPEECH = frozenset(
@@ -22,6 +25,8 @@ STATES_EXPECTING_CALLER_SPEECH = frozenset(
         CallState.T1_VERIFIED,
         CallState.T2_VERIFIED,
         CallState.CONFIRMING_CARD_BLOCK,
+        CallState.RIGHT_PARTY_CHECK,
+        CallState.CONFIRMING_PROMISE,
     }
 )
 

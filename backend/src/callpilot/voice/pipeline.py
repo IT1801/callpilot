@@ -16,9 +16,8 @@ from pipecat.workers.runner import WorkerRunner
 
 from callpilot.conversation.handover_flow import HandoverFlow
 from callpilot.conversation.models import Speaker
-from callpilot.conversation.prompts import system_prompt_for
 from callpilot.conversation.recorder import CallRecorder, OpenCall
-from callpilot.conversation.session import CallSession
+from callpilot.conversation.session import CallSession, SpeakExact
 from callpilot.conversation.tool_runner import run_tool
 from callpilot.conversation.tool_types import ToolEnvironment
 from callpilot.voice.audio_format import WIRE_SAMPLE_RATE
@@ -29,6 +28,7 @@ from callpilot.voice.gate import (
     AudioGate,
     ConversationGate,
     apply_state_to_context,
+    speak_exact,
     transcript_message_frame,
 )
 from callpilot.voice.keypad import KeypadGate
@@ -53,19 +53,11 @@ def register_tool_gate(
             await params.result_callback(
                 outcome.result, properties=FunctionCallResultProperties(run_llm=False)
             )
-            await _speak_tool_line(llm, session, recorder, outcome.say)
+            reply = SpeakExact(outcome.say, ends_call=outcome.ends_call)
+            await speak_exact(llm, session, recorder, handover, reply)
         handover.start_if_waiting()
 
     llm.register_function(None, run_gated_tool)
-
-
-async def _speak_tool_line(
-    llm: LLMService, session: CallSession, recorder: CallRecorder, text: str
-) -> None:
-    turn = recorder.record_turn(session, Speaker.AI, text)
-    for frame in transcript_message_frame(turn):
-        await llm.push_frame(frame)
-    await llm.push_frame(TTSSpeakFrame(text, append_to_context=False))
 
 
 def build_worker(
@@ -77,7 +69,7 @@ def build_worker(
 ) -> PipelineWorker:
     session, recorder = call.session, call.recorder
     register_tool_gate(services.llm, session, recorder, call.tool_environment, call.handover)
-    context = LLMContext(messages=[{"role": "system", "content": system_prompt_for(session.state)}])
+    context = LLMContext(messages=[{"role": "system", "content": session.ask_llm().system_prompt}])
     aggregators = LLMContextAggregatorPair(context)
     pipeline = Pipeline(
         [
@@ -171,5 +163,7 @@ async def _finish_call(call: OpenCall) -> None:
     try:
         await call.handover.settle()
         call.takeover.settle()
+        if call.outbound is not None:
+            call.outbound.settle()
     finally:
         call.recorder.finish()

@@ -1,4 +1,4 @@
-export type CallPhase = "idle" | "connecting" | "live" | "ended" | "error";
+import type { CallPhase } from "@/features/call/use-call-socket";
 
 export type CallControls = {
   canStart: boolean;

@@ -84,6 +84,9 @@ async def watch_call(
     while True:
         call.takeover.release_if_supervisor_never_connected()
         last_call_state = await announce_call_state_changes(worker, call.session, last_call_state)
+        if call.session.is_wrapping_up:
+            await finish_call(worker, call)
+            return
         action = (
             call.handover.next_action()
             or call.silence.next_action()
@@ -109,5 +112,9 @@ async def speak_line(worker: PipelineWorker, call: OpenCall, action: SpeakLine) 
 async def end_call(worker: PipelineWorker, call: OpenCall, action: SpeakLine) -> None:
     if action.abandons_call:
         call.recorder.mark_abandoned()
+    await finish_call(worker, call)
+
+
+async def finish_call(worker: PipelineWorker, call: OpenCall) -> None:
     call.handover.note_agent_ended_call()
     await worker.stop_when_done()

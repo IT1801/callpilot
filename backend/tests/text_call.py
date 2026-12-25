@@ -13,6 +13,8 @@ from sqlalchemy import Engine
 
 from callpilot.audit.trail import AuditTrail
 from callpilot.conversation.card_block_records import CardBlockRecords
+from callpilot.conversation.models import CallDirection
+from callpilot.conversation.outbound import OutboundCall, OutboundEnvironment
 from callpilot.conversation.passcode_flow import handle_keypad_entry
 from callpilot.conversation.session import AskLLM, CallSession, RunCodeAction, SpeakExact
 from callpilot.conversation.states import CallState
@@ -33,7 +35,15 @@ MAX_MODEL_RUNS_PER_UTTERANCE = 4
 
 
 class TextCall:
-    def __init__(self, engine: Engine, ask_model: AskModel, customer_id: str = "cust-diya"):
+    def __init__(
+        self,
+        engine: Engine,
+        ask_model: AskModel,
+        customer_id: str = "cust-diya",
+        outbound: OutboundCall | None = None,
+        clock: FakeClock | None = None,
+    ):
+        """An inbound call, or an outbound one when `outbound` (the borrower and campaign link) is given."""
         self.engine = engine
         self.outbox = DevOutbox()
         self.customer_id = customer_id
@@ -41,7 +51,7 @@ class TextCall:
         self.tools_called: list[str] = []
         self._ask_model = ask_model
         self._messages: Messages = []
-        clock = FakeClock()
+        clock = clock or FakeClock()
         passcodes = PasscodeService(engine, clock, OutboxTextSender(self.outbox, clock))
         records = CardBlockRecords(
             AuditTrail(engine, clock), "call-1", lambda tier: None, lambda reason: None
@@ -52,8 +62,19 @@ class TextCall:
             card_block=CardBlockEnvironment(
                 passcodes, records, clock, lambda customer, phone, body: None
             ),
+            outbound=OutboundEnvironment(outbound.link, clock) if outbound else None,
         )
-        self.session = CallSession("call-1", customer_id, state=CallState.T0_OPEN)
+        self.session = (
+            CallSession(
+                "call-1",
+                customer_id,
+                state=CallState.CONSENT,
+                direction=CallDirection.OUTBOUND,
+                outbound=outbound,
+            )
+            if outbound
+            else CallSession("call-1", customer_id, state=CallState.T0_OPEN)
+        )
 
     def caller_says(self, text: str) -> None:
         reply = self.session.handle_utterance(text)

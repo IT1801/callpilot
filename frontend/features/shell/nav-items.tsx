@@ -1,6 +1,6 @@
 "use client";
 
-import { Inbox, PhoneCall, ShieldAlert } from "lucide-react";
+import { Inbox, Megaphone, PhoneCall, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType } from "react";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS: { href: string; label: string; Icon: ComponentType<{ className: string; "aria-hidden": boolean }> }[] = [
   { href: "/calls", label: "Calls", Icon: PhoneCall },
   { href: "/escalations", label: "Escalations", Icon: Inbox },
+  { href: "/campaigns", label: "Campaigns", Icon: Megaphone },
   { href: "/card-security", label: "Card security", Icon: ShieldAlert },
 ];
 

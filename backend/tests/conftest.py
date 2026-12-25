@@ -29,6 +29,11 @@ class DemoApp:
     clock: FakeClock
     engine: Engine
     calls_services: list[CallServices] = field(default_factory=list)
+    softphones: list = field(default_factory=list)
+
+    def close_softphones(self) -> None:
+        for softphone in self.softphones:
+            softphone.close()
 
     @property
     def services(self) -> CallServices:
@@ -120,6 +125,7 @@ def make_shared_loop_app(make_demo_app):
     def make(**kwargs) -> DemoApp:
         demo = make_demo_app(**kwargs)
         stack.enter_context(demo.client)
+        stack.callback(demo.close_softphones)
         return demo
 
     yield make

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 export type ServerEvent = {
   type: string;
-  callId: string;
+  callId?: string;
+  campaignId?: string;
   escalationId?: string;
   customerName?: string;
   isUrgent?: boolean;
@@ -16,6 +17,7 @@ const EVENT_TYPES = [
   "turn.timed",
   "escalation.created",
   "escalation.updated",
+  "campaign.updated",
 ];
 
 export function useServerEvents(onEvent: (event: ServerEvent) => void): { isConnected: boolean } {

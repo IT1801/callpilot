@@ -19,6 +19,9 @@ function CallHeader({ call }: { call: CallDetail }) {
   return (
     <header className="mb-4 flex flex-col gap-2">
       <h1 className="font-heading text-xl font-semibold">{call.customerName}</h1>
+      {call.direction === "outbound" && call.campaignName ? (
+        <p className="text-sm text-muted-foreground">Outbound reminder · {call.campaignName}</p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <StatusBadge status={call.status} elapsed={call.status === "LIVE" ? duration : undefined} />
         <TierBadge tier={call.tier} />

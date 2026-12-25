@@ -1,11 +1,12 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_serializer
 from pydantic.alias_generators import to_camel
 
 from callpilot.banking.models import CardBlockReason, CardType
-from callpilot.conversation.models import CallStatus, ConsentRecord, Speaker, Tier
+from callpilot.collections.models import CampaignStatus
+from callpilot.conversation.models import CallDirection, CallStatus, ConsentRecord, Speaker, Tier
 from callpilot.escalation.models import EscalationReason, EscalationStatus
 
 
@@ -38,6 +39,17 @@ class CallSummary(ApiModel):
     status: CallStatus
     tier: Tier
     consent: ConsentRecord | None
+    direction: CallDirection | None = None
+    campaign_name: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _leave_out_outbound_fields_on_inbound_calls(self, handler):
+        data = handler(self)
+        if self.direction is not CallDirection.OUTBOUND:
+            data.pop("direction", None)
+            data.pop("campaignName", None)
+            data.pop("campaign_name", None)
+        return data
 
 
 class CallDetail(CallSummary):
@@ -104,6 +116,13 @@ class CardBlockOut(ApiModel):
     status_label: str
 
 
+class OutboundHandoverOut(ApiModel):
+    campaign_name: str
+    overdue_amount_label: str
+    promise_status_label: str
+    is_verified_for_loan: bool
+
+
 class HandoverSummaryOut(ApiModel):
     ai_summary: str
     verification_timeline: list[VerificationTimelineEntryOut]
@@ -111,6 +130,14 @@ class HandoverSummaryOut(ApiModel):
     last_turns: list[HandoverTurnOut]
     suggested_next_step: str
     card_block: CardBlockOut | None
+    outbound: OutboundHandoverOut | None = None
+
+    @model_serializer(mode="wrap")
+    def _leave_out_outbound_on_inbound_calls(self, handler):
+        data = handler(self)
+        if data.get("outbound") is None:
+            data.pop("outbound", None)
+        return data
 
 
 class EscalationDetail(EscalationCard):
@@ -170,3 +197,79 @@ class FailedAttemptRow(ApiModel):
     call_type: CallType
     failed_step: FailedStep
     at_ist: str
+
+
+class CampaignOut(ApiModel):
+    id: str
+    name: str
+    created_at_ist: str
+    status: CampaignStatus
+    borrower_count: int
+
+
+class UploadErrorOut(ApiModel):
+    row: int | None
+    message: str
+
+
+class UploadPreviewOut(ApiModel):
+    file_name: str
+    row_count: int
+    errors: list[UploadErrorOut]
+
+
+class CampaignRefusalOut(ApiModel):
+    errors: list[UploadErrorOut]
+    name_error: str | None = None
+
+
+class OutcomeCountsOut(ApiModel):
+    connected: int = 0
+    no_answer: int = 0
+    failed: int = 0
+    opted_out: int = 0
+    promise_to_pay: int = 0
+
+
+class PromiseOut(ApiModel):
+    amount_rupees: int
+    promised_for: date
+
+
+class BorrowerRowOut(ApiModel):
+    row: int
+    name: str
+    loan_id: str
+    overdue_amount_paise: int
+    attempts_last_7_days: int
+    last_outcome: str | None
+    last_detail: str | None
+    last_call_id: str | None
+    promise: PromiseOut | None
+    next_eligible_ist: str | None
+    skip_reason: str | None
+
+
+class ClockOut(ApiModel):
+    is_shifted: bool
+    now_ist: str
+
+
+class CampaignDetailOut(ApiModel):
+    campaign: CampaignOut
+    attempted: int
+    total: int
+    calls_made: int
+    outcome_counts: OutcomeCountsOut
+    borrowers: list[BorrowerRowOut]
+
+
+class RunRefusalCode(StrEnum):
+    RUN_IN_PROGRESS = "run_in_progress"
+    CAMPAIGN_FINISHED = "campaign_finished"
+    NOT_RUNNING = "not_running"
+
+
+class RunRefusal(ApiModel):
+    code: RunRefusalCode
+    message: str

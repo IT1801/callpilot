@@ -7,7 +7,7 @@ import { createPlaybackReporter } from "./playback-reporter";
 
 const PING_INTERVAL_MS = 2000;
 
-export type DemoCallDependencies = {
+export type CallDependencies = {
   socketUrl: string;
   createSocket: (url: string) => WebSocket;
   createAudioContext: () => AudioContext;
@@ -17,7 +17,7 @@ export type DemoCallDependencies = {
   onClosed: () => void;
 };
 
-export type DemoCallHandle = {
+export type CallHandle = {
   hangUp: () => void;
   sendFakeUtterance: (text: string) => void;
   sendDtmf: (digits: string) => void;
@@ -48,7 +48,7 @@ function startPinging(send: (message: ClientMessage) => void) {
   };
 }
 
-export async function connectDemoCall(deps: DemoCallDependencies): Promise<DemoCallHandle> {
+export async function connectCall(deps: CallDependencies): Promise<CallHandle> {
   const context = deps.createAudioContext();
   let stopMicrophone: StopMicrophone | null = null;
   let isClosed = false;

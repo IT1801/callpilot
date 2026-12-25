@@ -18,6 +18,13 @@ class Action(StrEnum):
     RESEND_PASSCODE = "resend_passcode"
     CHOOSE_CARD_TO_BLOCK = "choose_card_to_block"
     BLOCK_CARD = "block_card"
+    ANSWER_RIGHT_PARTY = "answer_right_party"
+    ASK_CALL_PURPOSE = "ask_call_purpose"
+    RECORD_CONTACT_REQUEST = "record_contact_request"
+    OUTBOUND_DECLINE = "outbound_decline"
+    PROPOSE_PROMISE = "propose_promise"
+    DECLINE_TO_PROMISE = "decline_to_promise"
+    RECORD_PROMISE = "record_promise"
 
 
 TIERS_LOW_TO_HIGH = (Tier.T0, Tier.T1, Tier.T2)
@@ -33,6 +40,13 @@ MINIMUM_TIER_BY_ACTION: dict[str, Tier] = {
     Action.RESEND_PASSCODE: Tier.T1,
     Action.CHOOSE_CARD_TO_BLOCK: Tier.T2,
     Action.BLOCK_CARD: Tier.T2,
+    Action.ANSWER_RIGHT_PARTY: Tier.T0,
+    Action.ASK_CALL_PURPOSE: Tier.T0,
+    Action.RECORD_CONTACT_REQUEST: Tier.T0,
+    Action.OUTBOUND_DECLINE: Tier.T0,
+    Action.PROPOSE_PROMISE: Tier.T2,
+    Action.DECLINE_TO_PROMISE: Tier.T2,
+    Action.RECORD_PROMISE: Tier.T2,
 }
 
 

@@ -11,6 +11,7 @@ dependencies = [
     "python-dotenv",
     "argon2-cffi",
     "openai>=3.71,<4",
+    "python-multipart>=0.0.37",
 ]
 
 [dependency-groups]
@@ -51,79 +52,86 @@ include_external_packages = true
 name = "access imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.access"]
-forbidden_modules = ["callpilot.messaging", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation"]
+forbidden_modules = ["callpilot.messaging", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "audit imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.audit"]
-forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation"]
+forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "banking imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.banking"]
-forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation"]
+forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "consent imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.consent"]
-forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.banking", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation"]
+forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.banking", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "conversation imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.conversation"]
-forbidden_modules = ["callpilot.access", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard"]
+forbidden_modules = ["callpilot.access", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "escalation imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.escalation"]
-forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification"]
+forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "verification imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.verification"]
-forbidden_modules = ["callpilot.access", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.escalation"]
+forbidden_modules = ["callpilot.access", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.escalation", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "voice imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.voice"]
-forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation"]
+forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "telephony imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.telephony"]
-forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation"]
+forbidden_modules = ["callpilot.messaging", "callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation", "callpilot.collections"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "messaging imports only its declared dependencies"
 type = "forbidden"
 source_modules = ["callpilot.messaging"]
-forbidden_modules = ["callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation"]
+forbidden_modules = ["callpilot.access", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.voice", "callpilot.telephony", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation", "callpilot.collections"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "collections imports only its declared dependencies"
+type = "forbidden"
+source_modules = ["callpilot.collections"]
+forbidden_modules = ["callpilot.access", "callpilot.consent", "callpilot.voice", "callpilot.dashboard", "callpilot.verification", "callpilot.escalation", "callpilot.messaging"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Pipecat only in voice and telephony"
 type = "forbidden"
-source_modules = ["callpilot.access", "callpilot.audit", "callpilot.banking", "callpilot.consent", "callpilot.conversation", "callpilot.dashboard", "callpilot.escalation", "callpilot.messaging", "callpilot.verification"]
+source_modules = ["callpilot.access", "callpilot.audit", "callpilot.banking", "callpilot.collections", "callpilot.consent", "callpilot.conversation", "callpilot.dashboard", "callpilot.escalation", "callpilot.messaging", "callpilot.verification"]
 forbidden_modules = ["pipecat"]
 
 [[tool.importlinter.contracts]]
 name = "No circular dependencies between modules"
 type = "layers"
-layers = ["callpilot.dashboard", "callpilot.telephony", "callpilot.voice", "callpilot.conversation", "callpilot.verification | callpilot.escalation", "callpilot.banking | callpilot.consent | callpilot.audit | callpilot.access | callpilot.messaging"]
+layers = ["callpilot.dashboard", "callpilot.collections", "callpilot.telephony", "callpilot.voice", "callpilot.conversation", "callpilot.verification | callpilot.escalation", "callpilot.banking | callpilot.consent | callpilot.audit | callpilot.access | callpilot.messaging"]

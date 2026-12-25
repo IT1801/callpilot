@@ -28,6 +28,17 @@ PLAIN_YES_FILLER_WORDS = frozenset(
         "haan", "ji",
     }
 )  # fmt: skip
+PROMISE_PLAIN_YES_FILLER_WORDS = frozenset(
+    {
+        "please", "it", "my", "the", "now", "that", "that's", "one", "i", "thanks", "thank",
+        "you", "right", "is", "will", "and", "haan", "ji",
+    }
+)  # fmt: skip
+PROMISE_PLAIN_YES_PHRASE = re.compile(
+    r"\b(?:go ahead|do it|please do|i want that|that's right|that is right|that's the one"
+    r"|haan ji|ji haan)\b"
+)
+PROMISE_BARE_YES_ANCHOR = re.compile(r"\b(?:that's right|that is right|correct|haan)\b")
 PUTTING_OFF_WORDS = frozenset({"cancel", "stop", "later"})
 DOUBTFUL_WORDS = frozenset(
     {"what", "why", "how", "when", "which", "where", "who", "but", "first", "or"}
@@ -91,17 +102,41 @@ def classify_card_block_confirmation(text: str) -> Confirmation:
     Anything else beside a yes, such as "yes leave it" or "ok I'll call back", is UNCLEAR.
     """
     answer = classify_confirmation(text)
-    if answer is Confirmation.YES and not _says_only_a_plain_yes(text):
+    if answer is Confirmation.YES and not is_plain_yes(text, PLAIN_YES_FILLER_WORDS):
         return Confirmation.UNCLEAR
     return answer
 
 
-def _says_only_a_plain_yes(text: str) -> bool:
+def classify_promise_confirmation(text: str) -> Confirmation:
+    """For the read-back of a promise to pay: a YES must also be only yes-words and fillers."""
+    answer = classify_confirmation(text)
+    if answer is Confirmation.YES:
+        is_plain = is_plain_yes(text, PROMISE_PLAIN_YES_FILLER_WORDS, PROMISE_PLAIN_YES_PHRASE)
+        return Confirmation.YES if is_plain else Confirmation.UNCLEAR
+    if answer is Confirmation.UNCLEAR and _is_a_bare_promise_yes(text):
+        return Confirmation.YES
+    return answer
+
+
+def _is_a_bare_promise_yes(text: str) -> bool:
+    """ "That's right", "correct", "haan ji" and the like: only the yes phrase and fillers."""
+    lowered = straighten_apostrophes(text.lower())
+    words = re.findall(r"[a-z']+", lowered)
+    if not words or _is_unsure(words, lowered, text) or _is_negative(words, lowered):
+        return False
+    if PROMISE_BARE_YES_ANCHOR.search(lowered) is None:
+        return False
+    return is_plain_yes(text, PROMISE_PLAIN_YES_FILLER_WORDS, PROMISE_PLAIN_YES_PHRASE)
+
+
+def is_plain_yes(
+    text: str, filler_words: frozenset[str], yes_phrases: re.Pattern = PLAIN_YES_PHRASE
+) -> bool:
     lowered = straighten_apostrophes(text.lower())
     if UNFINISHED_ENDING.search(lowered):
         return False
-    remaining = set(re.findall(r"[a-z']+", PLAIN_YES_PHRASE.sub(" ", lowered)))
-    return remaining <= AFFIRMATIVE_WORDS | PLAIN_YES_FILLER_WORDS
+    remaining = set(re.findall(r"[a-z']+", yes_phrases.sub(" ", lowered)))
+    return remaining <= AFFIRMATIVE_WORDS | filler_words
 
 
 def _is_unsure(words: list[str], lowered: str, text: str) -> bool:

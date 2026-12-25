@@ -11,12 +11,13 @@ import type { DemoConfig, DemoCustomer } from "@/lib/api-schemas";
 import { ThemeToggle } from "@/features/theme/theme-toggle";
 import { useRemoteData } from "@/lib/use-remote-data";
 import { CallingAsSelector } from "./calling-as-selector";
-import { getCallControls, isCallInProgress, type CallPhase } from "./call-controls";
-import { DevOutboxPanel } from "./dev-outbox-panel";
-import { FakeUtteranceForm } from "./fake-utterance-form";
-import { DtmfSentStatus, Keypad } from "./keypad";
+import { getCallControls, isCallInProgress } from "./call-controls";
+import type { CallPhase } from "@/features/call/use-call-socket";
+import { DevOutboxPanel } from "@/features/call/dev-outbox-panel";
+import { FakeUtteranceForm } from "@/features/call/fake-utterance-form";
+import { DtmfSentStatus, Keypad } from "@/features/call/keypad";
 import { useDemoCall } from "./use-demo-call";
-import { useDevOutbox } from "./use-dev-outbox";
+import { useDevOutbox } from "@/features/call/use-dev-outbox";
 
 const START_REASON_ID = "start-call-reason";
 

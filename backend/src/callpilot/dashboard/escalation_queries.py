@@ -12,6 +12,7 @@ from callpilot.dashboard.schemas import (
     EscalationDetail,
     HandoverSummaryOut,
     HandoverTurnOut,
+    OutboundHandoverOut,
     VerificationTimelineEntryOut,
 )
 from callpilot.escalation.models import Escalation, EscalationStatus
@@ -96,8 +97,13 @@ def _to_summary(escalation: Escalation) -> HandoverSummaryOut:
         last_turns=[HandoverTurnOut(**turn) for turn in stored["last_turns"]],
         suggested_next_step=escalation.suggested_next_step,
         card_block=_to_card_block(stored.get("card_block")),
+        outbound=_to_outbound(stored.get("outbound")),
     )
 
 
 def _to_card_block(stored: dict | None) -> CardBlockOut | None:
     return None if stored is None else CardBlockOut(**stored)
+
+
+def _to_outbound(stored: dict | None) -> OutboundHandoverOut | None:
+    return None if stored is None else OutboundHandoverOut(**stored)

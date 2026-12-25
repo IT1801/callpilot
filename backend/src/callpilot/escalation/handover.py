@@ -31,6 +31,16 @@ class CardBlockHandover:
 
 
 @dataclass(frozen=True)
+class OutboundHandover:
+    """For the supervisor only. It is never given to the summary writer."""
+
+    campaign_name: str
+    overdue_amount_label: str
+    promise_status_label: str
+    is_verified_for_loan: bool
+
+
+@dataclass(frozen=True)
 class HandoverContext:
     """Everything the supervisor is told about a call. The conversation fills it, already masked."""
 
@@ -40,6 +50,7 @@ class HandoverContext:
     verification_timeline: tuple[VerificationTimelineEntry, ...]
     agent_actions: tuple[str, ...]
     card_block: CardBlockHandover | None = None
+    outbound: OutboundHandover | None = None
 
 
 @dataclass(frozen=True)
@@ -55,6 +66,7 @@ def stored_handover(context: HandoverContext) -> dict:
         "agent_actions": list(context.agent_actions),
         "last_turns": [asdict(turn) for turn in context.last_turns],
         "card_block": _stored_card_block(context.card_block),
+        "outbound": None if context.outbound is None else asdict(context.outbound),
     }
 
 

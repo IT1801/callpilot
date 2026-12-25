@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatCallDuration, formatDuration, formatIstDate, formatIstTime } from "./format";
+import {
+  formatCallDuration,
+  formatDuration,
+  formatIstDate,
+  formatIstTime,
+  formatRupees,
+  formatRupeesFromPaise,
+} from "./format";
 
 describe("formatIstTime", () => {
   it("shows the 24-hour India time for a UTC timestamp", () => {
@@ -50,5 +57,37 @@ describe("formatCallDuration", () => {
 
   it("counts up to now for a call still in progress", () => {
     expect(formatCallDuration(startedAt, null, Date.parse("2026-03-02T10:00:45Z"))).toBe("00:45");
+  });
+});
+
+describe("formatRupees", () => {
+  it("shows a whole amount with the rupee sign and no decimals", () => {
+    expect(formatRupees(36900)).toBe("₹36,900");
+  });
+
+  it("shows two decimals when the amount has paise", () => {
+    expect(formatRupees(1234.5)).toBe("₹1,234.50");
+  });
+
+  it("groups digits the Indian way, in lakhs", () => {
+    expect(formatRupees(1234567)).toBe("₹12,34,567");
+  });
+
+  it("shows zero as a whole amount", () => {
+    expect(formatRupees(0)).toBe("₹0");
+  });
+});
+
+describe("formatRupeesFromPaise", () => {
+  it("turns paise into whole rupees when there are no odd paise", () => {
+    expect(formatRupeesFromPaise(3_690_000)).toBe("₹36,900");
+  });
+
+  it("keeps the paise when there are some", () => {
+    expect(formatRupeesFromPaise(123_450)).toBe("₹1,234.50");
+  });
+
+  it("shows fewer than 100 paise as a fraction of a rupee", () => {
+    expect(formatRupeesFromPaise(50)).toBe("₹0.50");
   });
 });

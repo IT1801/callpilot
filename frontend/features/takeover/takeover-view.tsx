@@ -5,7 +5,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { Transcript } from "@/components/transcript";
 import { Button } from "@/components/ui/button";
-import { FakeUtteranceForm } from "@/features/demo-call/fake-utterance-form";
+import { FakeUtteranceForm } from "@/features/call/fake-utterance-form";
 import { useNow } from "@/features/calls/use-now";
 import { formatDuration } from "@/lib/format";
 import type { TakeoverController } from "./use-takeover";

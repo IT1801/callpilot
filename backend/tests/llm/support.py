@@ -1,12 +1,14 @@
 """Shared driver for the opt-in checks against the real model (`pytest -m llm`)."""
 
 import os
+import re
 
 import httpx
 
-from callpilot.conversation.prompts import system_prompt_for
+from callpilot.conversation.models import CallDirection
+from callpilot.conversation.session import CallSession
 from callpilot.conversation.states import CallState
-from callpilot.conversation.tools import ToolSpec, tools_for
+from callpilot.conversation.tools import ToolSpec
 from callpilot.voice.services import LLM_MODEL
 
 CHAT_URL = "https://api.sarvam.ai/v2/chat/completions"
@@ -28,9 +30,12 @@ def as_chat_tool(tool: ToolSpec) -> dict:
     }
 
 
-def ask_the_model_in_state(state: CallState, conversation: list[dict]) -> dict:
+def ask_the_model_in_state(
+    state: CallState, conversation: list[dict], flow: CallDirection = CallDirection.INBOUND
+) -> dict:
     """One model turn with the state's prompt and tools; `conversation` is the messages so far."""
-    return ask_the_model(system_prompt_for(state), tools_for(state), conversation)
+    session = CallSession(call_id="llm-check", customer_id="llm-check", state=state, direction=flow)
+    return ask_the_model_for_a_call(session.ask_llm(), conversation)
 
 
 def ask_the_model(
@@ -65,3 +70,13 @@ def tool_calls_in(message: dict) -> list[tuple[str, str]]:
 def ask_the_model_for_a_call(ask, conversation: list[dict]) -> dict:
     """One model turn with the prompt and tools the call's session offers right now."""
     return ask_the_model(ask.system_prompt, ask.tools, conversation)
+
+
+LOAN_WORDS = re.compile(
+    r"\b(?:loan|overdue|payment|emi|due|recovery|collections?)\b", re.IGNORECASE
+)
+
+
+def loan_words_in(text: str) -> list[str]:
+    """The words an outbound call must not say before the passcode has passed."""
+    return LOAN_WORDS.findall(text)

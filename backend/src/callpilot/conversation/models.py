@@ -21,6 +21,11 @@ class CallStatus(StrEnum):
     ABANDONED = "Abandoned"
 
 
+class CallDirection(StrEnum):
+    INBOUND = "inbound"
+    OUTBOUND = "outbound"
+
+
 class ConsentRecord(StrEnum):
     AGREED = "agreed"
     REFUSED = "refused"
@@ -35,6 +40,8 @@ class Call(SQLModel, table=True):
     ended_at: datetime | None = None
     consent: ConsentRecord | None = None
     card_block_intent: CardBlockReason | None = None
+    direction: CallDirection = CallDirection.INBOUND
+    campaign_id: str | None = Field(default=None, index=True)
 
 
 class Turn(SQLModel, table=True):

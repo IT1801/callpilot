@@ -225,6 +225,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_campaigns_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List All */
+        get: operations["list_all_api_campaigns_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_api_campaigns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/clock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Demo Clock */
+        get: operations["demo_clock_api_campaigns_clock_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_api_campaigns__campaign_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run */
+        post: operations["run_api_campaigns__campaign_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop */
+        post: operations["stop_api_campaigns__campaign_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/softphone/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream Ring Events */
+        get: operations["stream_ring_events_api_softphone_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/softphone/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline */
+        post: operations["decline_api_softphone_decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demo/config": {
         parameters: {
             query?: never;
@@ -297,6 +434,51 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Body_create_api_campaigns_post */
+        Body_create_api_campaigns_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /** Body_preview_api_campaigns_preview_post */
+        Body_preview_api_campaigns_preview_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** BorrowerRowOut */
+        BorrowerRowOut: {
+            /** Row */
+            row: number;
+            /** Name */
+            name: string;
+            /** Loanid */
+            loanId: string;
+            /** Overdueamountpaise */
+            overdueAmountPaise: number;
+            /** Attemptslast7Days */
+            attemptsLast7Days: number;
+            /** Lastoutcome */
+            lastOutcome: string | null;
+            /** Lastdetail */
+            lastDetail: string | null;
+            /** Lastcallid */
+            lastCallId: string | null;
+            promise: components["schemas"]["PromiseOut"] | null;
+            /** Nexteligibleist */
+            nextEligibleIst: string | null;
+            /** Skipreason */
+            skipReason: string | null;
+        };
         /** CallDetail */
         CallDetail: {
             /** Id */
@@ -315,9 +497,17 @@ export interface components {
             status: components["schemas"]["CallStatus"];
             tier: components["schemas"]["Tier"];
             consent: components["schemas"]["ConsentRecord"] | null;
+            direction?: components["schemas"]["CallDirection"] | null;
+            /** Campaignname */
+            campaignName?: string | null;
             /** Turns */
             turns: components["schemas"]["TurnOut"][];
         };
+        /**
+         * CallDirection
+         * @enum {string}
+         */
+        CallDirection: "inbound" | "outbound";
         /**
          * CallStatus
          * @enum {string}
@@ -341,12 +531,52 @@ export interface components {
             status: components["schemas"]["CallStatus"];
             tier: components["schemas"]["Tier"];
             consent: components["schemas"]["ConsentRecord"] | null;
+            direction?: components["schemas"]["CallDirection"] | null;
+            /** Campaignname */
+            campaignName?: string | null;
         };
         /**
          * CallType
          * @enum {string}
          */
         CallType: "Card block" | "Account query";
+        /** CampaignDetailOut */
+        CampaignDetailOut: {
+            campaign: components["schemas"]["CampaignOut"];
+            /** Attempted */
+            attempted: number;
+            /** Total */
+            total: number;
+            /** Callsmade */
+            callsMade: number;
+            outcomeCounts: components["schemas"]["OutcomeCountsOut"];
+            /** Borrowers */
+            borrowers: components["schemas"]["BorrowerRowOut"][];
+        };
+        /** CampaignOut */
+        CampaignOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Createdatist */
+            createdAtIst: string;
+            status: components["schemas"]["CampaignStatus"];
+            /** Borrowercount */
+            borrowerCount: number;
+        };
+        /** CampaignRefusalOut */
+        CampaignRefusalOut: {
+            /** Errors */
+            errors: components["schemas"]["UploadErrorOut"][];
+            /** Nameerror */
+            nameError?: string | null;
+        };
+        /**
+         * CampaignStatus
+         * @enum {string}
+         */
+        CampaignStatus: "ready" | "running" | "stopped" | "finished";
         /** CardBlockOut */
         CardBlockOut: {
             intent: components["schemas"]["CardBlockReason"];
@@ -378,11 +608,23 @@ export interface components {
          * @enum {string}
          */
         CardType: "debit" | "credit";
+        /** ClockOut */
+        ClockOut: {
+            /** Isshifted */
+            isShifted: boolean;
+            /** Nowist */
+            nowIst: string;
+        };
         /**
          * ConsentRecord
          * @enum {string}
          */
         ConsentRecord: "agreed" | "refused";
+        /** DeclineRequest */
+        DeclineRequest: {
+            /** Ticket */
+            ticket: string;
+        };
         /** DemoConfig */
         DemoConfig: {
             /** Fakeproviders */
@@ -512,12 +754,24 @@ export interface components {
             /** Suggestednextstep */
             suggestedNextStep: string;
             cardBlock: components["schemas"]["CardBlockOut"] | null;
+            outbound?: components["schemas"]["OutboundHandoverOut"] | null;
         };
         /** HandoverTurnOut */
         HandoverTurnOut: {
             speaker: components["schemas"]["Speaker"];
             /** Text */
             text: string;
+        };
+        /** OutboundHandoverOut */
+        OutboundHandoverOut: {
+            /** Campaignname */
+            campaignName: string;
+            /** Overdueamountlabel */
+            overdueAmountLabel: string;
+            /** Promisestatuslabel */
+            promiseStatusLabel: string;
+            /** Isverifiedforloan */
+            isVerifiedForLoan: boolean;
         };
         /** OutboxMessageOut */
         OutboxMessageOut: {
@@ -533,6 +787,55 @@ export interface components {
              */
             sentAt: string;
         };
+        /** OutcomeCountsOut */
+        OutcomeCountsOut: {
+            /**
+             * Connected
+             * @default 0
+             */
+            connected: number;
+            /**
+             * Noanswer
+             * @default 0
+             */
+            noAnswer: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Optedout
+             * @default 0
+             */
+            optedOut: number;
+            /**
+             * Promisetopay
+             * @default 0
+             */
+            promiseToPay: number;
+        };
+        /** PromiseOut */
+        PromiseOut: {
+            /** Amountrupees */
+            amountRupees: number;
+            /**
+             * Promisedfor
+             * Format: date
+             */
+            promisedFor: string;
+        };
+        /** RunRefusal */
+        RunRefusal: {
+            code: components["schemas"]["RunRefusalCode"];
+            /** Message */
+            message: string;
+        };
+        /**
+         * RunRefusalCode
+         * @enum {string}
+         */
+        RunRefusalCode: "run_in_progress" | "campaign_finished" | "not_running";
         /** SignInRequest */
         SignInRequest: {
             /** Email */
@@ -608,6 +911,22 @@ export interface components {
             action?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** UploadErrorOut */
+        UploadErrorOut: {
+            /** Row */
+            row: number | null;
+            /** Message */
+            message: string;
+        };
+        /** UploadPreviewOut */
+        UploadPreviewOut: {
+            /** Filename */
+            fileName: string;
+            /** Rowcount */
+            rowCount: number;
+            /** Errors */
+            errors: components["schemas"]["UploadErrorOut"][];
         };
         /** UserOut */
         UserOut: {
@@ -990,6 +1309,299 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TakeoverRefusal"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_campaigns_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_api_campaigns_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadPreviewOut"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_all_api_campaigns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"][];
+                };
+            };
+        };
+    };
+    create_api_campaigns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_api_campaigns_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusalOut"];
+                };
+            };
+        };
+    };
+    demo_clock_api_campaigns_clock_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClockOut"];
+                };
+            };
+        };
+    };
+    detail_api_campaigns__campaign_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_api_campaigns__campaign_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRefusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_api_campaigns__campaign_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRefusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_ring_events_api_softphone_events_get: {
+        parameters: {
+            query: {
+                customerId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_api_softphone_decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclineRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

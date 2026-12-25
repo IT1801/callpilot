@@ -21,13 +21,15 @@ function errorMessageFrom(payload: unknown, fallback: string): string {
   return typeof detail === "string" ? detail : fallback;
 }
 
+function requestBody(body: unknown): RequestInit {
+  if (body === undefined) return {};
+  if (body instanceof FormData) return { body };
+  return { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, redirectOnUnauthorized = true } = options;
-  const response = await fetch(`/api${path}`, {
-    method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const response = await fetch(`/api${path}`, { method, ...requestBody(body) });
   if (response.status === 401 && redirectOnUnauthorized) {
     window.location.replace(SIGN_IN_PATH);
   }

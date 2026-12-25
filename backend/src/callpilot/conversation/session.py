@@ -4,17 +4,30 @@ from datetime import date, datetime
 from callpilot.banking.models import CardBlockReason
 from callpilot.banking.verified_caller import VerifiedCallerRef
 from callpilot.consent.decision import ConsentStep, classify_answer, next_step
-from callpilot.consent.script import AFTER_AGREEMENT, AFTER_REFUSAL, CONSENT_REASK, CONSENT_WORDING
-from callpilot.conversation import lines
+from callpilot.consent.script import (
+    AFTER_AGREEMENT,
+    AFTER_REFUSAL,
+    CONSENT_REASK,
+    CONSENT_WORDING,
+    DISCLOSURE_AND_CONSENT_QUESTION,
+    OUTBOUND_GREETING,
+)
+from callpilot.conversation import lines, outbound_lines
 from callpilot.conversation.card_block import CardBlockRequest, spoken_reference
 from callpilot.conversation.confirmation import (
     Confirmation,
     asks_to_repeat,
     classify_card_block_confirmation,
     classify_confirmation,
+    classify_promise_confirmation,
 )
 from callpilot.conversation.every_card_confirmation import is_clear_yes_to_every_card
 from callpilot.conversation.masking import contains_spoken_number_run
+from callpilot.conversation.models import CallDirection
+from callpilot.conversation.outbound import OutboundCall
+from callpilot.conversation.outbound_prompts import outbound_system_prompt_for
+from callpilot.conversation.outbound_tools import outbound_tools_for
+from callpilot.conversation.promise import OverdueFacts, PromiseDraft, PromiseRequest
 from callpilot.conversation.prompts import system_prompt_for
 from callpilot.conversation.resend_request import (
     asks_for_a_new_code,
@@ -38,8 +51,34 @@ STATES_THAT_TALK_TO_THE_LLM = frozenset(
         CallState.T1_VERIFIED,
         CallState.AWAITING_PASSCODE,
         CallState.T2_VERIFIED,
+        CallState.RIGHT_PARTY_CHECK,
     }
 )
+MAX_RIGHT_PARTY_TURNS = 2
+
+
+def _inbound_prompt(session: "CallSession") -> str:
+    return system_prompt_for(session.state)
+
+
+def _inbound_tools(session: "CallSession") -> tuple[ToolSpec, ...]:
+    return tools_for(session.state, has_card_block_request=session.card_block is not None)
+
+
+def _outbound_prompt(session: "CallSession") -> str:
+    first_name = session.outbound.first_name if session.outbound else "the caller"
+    return outbound_system_prompt_for(session.state, first_name, session.promise)
+
+
+def _outbound_tools(session: "CallSession") -> tuple[ToolSpec, ...]:
+    return outbound_tools_for(session.state)
+
+
+SYSTEM_PROMPT_FOR_FLOW = {
+    CallDirection.INBOUND: _inbound_prompt,
+    CallDirection.OUTBOUND: _outbound_prompt,
+}
+TOOLS_FOR_FLOW = {CallDirection.INBOUND: _inbound_tools, CallDirection.OUTBOUND: _outbound_tools}
 
 
 @dataclass(frozen=True)
@@ -48,6 +87,7 @@ class SpeakExact:
     consent: ConsentStep | None = None
     ends_recording: bool = False
     action: dict | None = None
+    ends_call: bool = False
 
 
 @dataclass(frozen=True)
@@ -92,6 +132,14 @@ class CallSession:
     passcode_expires_at: datetime | None = None
     passcode_send_number: int = 0
     resend_offered: bool = False
+    direction: CallDirection = CallDirection.INBOUND
+    outbound: OutboundCall | None = None
+    promise: PromiseRequest | None = None
+    right_party_turns: int = 0
+
+    @property
+    def is_outbound(self) -> bool:
+        return self.direction is CallDirection.OUTBOUND
 
     @property
     def tier(self) -> Tier:
@@ -110,10 +158,20 @@ class CallSession:
         return self.state is CallState.AWAITING_PASSCODE and not self.resend_offered
 
     @property
+    def is_wrapping_up(self) -> bool:
+        return self.state is CallState.WRAPPING_UP
+
+    @property
+    def needs_step_up(self) -> bool:
+        return self.card_block is not None or self.is_outbound
+
+    @property
     def is_waiting_for_a_person(self) -> bool:
         return self.escalation_reason is not None and self.state in STATES_WAITING_FOR_A_PERSON
 
     def opening(self) -> SpeakExact:
+        if self.is_outbound:
+            return SpeakExact(OUTBOUND_GREETING + DISCLOSURE_AND_CONSENT_QUESTION)
         return SpeakExact(CONSENT_WORDING)
 
     def handle_utterance(self, text: str) -> Reply:
@@ -123,6 +181,10 @@ class CallSession:
             return self._handle_consent_answer(text)
         if self.state is CallState.CONFIRMING_CARD_BLOCK:
             return self._handle_block_confirmation(text)
+        if self.state is CallState.CONFIRMING_PROMISE:
+            return self._handle_promise_confirmation(text)
+        if self.state is CallState.RIGHT_PARTY_CHECK and self._has_used_up_right_party_turns():
+            return RunCodeAction(Action.ANSWER_RIGHT_PARTY)
         if self.is_answering_resend_offer:
             return self._handle_resend_answer(text)
         if self.state is CallState.AWAITING_PASSCODE and contains_spoken_number_run(text):
@@ -138,10 +200,10 @@ class CallSession:
         return Silent()
 
     def offered_tools(self) -> tuple[ToolSpec, ...]:
-        return tools_for(self.state, has_card_block_request=self.card_block is not None)
+        return TOOLS_FOR_FLOW[self.direction](self)
 
     def ask_llm(self) -> AskLLM:
-        return AskLLM(system_prompt_for(self.state), self.offered_tools())
+        return AskLLM(SYSTEM_PROMPT_FOR_FLOW[self.direction](self), self.offered_tools())
 
     def close_recording(self) -> None:
         self.recording_closed = True
@@ -172,7 +234,8 @@ class CallSession:
         self.heard_last_four = None
 
     def mark_verified(self, caller: VerifiedCallerRef) -> None:
-        move(self, CallState.T1_VERIFIED)
+        if not self.is_outbound:
+            move(self, CallState.T1_VERIFIED)
         self.verified_caller = caller
         self.forget_heard_verification_items()
 
@@ -221,6 +284,21 @@ class CallSession:
         if reference is not None:
             self.card_block.reference = reference
 
+    def begin_promise(self, facts: OverdueFacts, today: date) -> None:
+        self.promise = PromiseRequest(facts, today)
+
+    def confirm_promise(self, draft: PromiseDraft) -> None:
+        move(self, CallState.CONFIRMING_PROMISE)
+        self.promise.draft = draft
+        self.promise.unclear_confirmations = 0
+
+    def mark_promise_declined(self) -> None:
+        move(self, CallState.T2_VERIFIED)
+
+    def wrap_up(self) -> None:
+        if not self.is_wrapping_up:
+            move(self, CallState.WRAPPING_UP)
+
     def offer_fraud_review(self) -> None:
         self.card_block.fraud_review_offered_on_utterance = self.utterances_heard
 
@@ -268,6 +346,25 @@ class CallSession:
             return Confirmation.YES
         return Confirmation.NO if answer is Confirmation.NO else Confirmation.UNCLEAR
 
+    def _has_used_up_right_party_turns(self) -> bool:
+        self.right_party_turns += 1
+        return self.right_party_turns > MAX_RIGHT_PARTY_TURNS
+
+    def _handle_promise_confirmation(self, text: str) -> Reply:
+        promise = self.promise
+        if asks_for_a_person_outright(text):
+            return RunCodeAction(Action.REQUEST_HUMAN)
+        answer = classify_promise_confirmation(text)
+        if answer is Confirmation.YES:
+            return RunCodeAction(Action.RECORD_PROMISE)
+        if answer is Confirmation.UNCLEAR and promise.unclear_confirmations == 0:
+            promise.unclear_confirmations += 1
+            draft = promise.draft
+            return SpeakExact(
+                outbound_lines.promise_read_back_again(draft.amount_rupees, draft.promised_for)
+            )
+        return RunCodeAction(Action.DECLINE_TO_PROMISE)
+
     def _handle_fraud_review_answer(self, text: str) -> Reply | None:
         answer = classify_confirmation(text)
         if answer is Confirmation.YES:
@@ -304,10 +401,18 @@ class CallSession:
     def _handle_consent_answer(self, text: str) -> SpeakExact:
         step = next_step(classify_answer(text), self.unclear_consent_answers)
         if step is ConsentStep.AGREED:
-            move(self, CallState.T0_OPEN)
-            return SpeakExact(AFTER_AGREEMENT, consent=step)
+            return self._agree_to_recording(step)
         if step is ConsentStep.REASK:
             self.unclear_consent_answers += 1
             return SpeakExact(CONSENT_REASK)
         self.mark_awaiting_human(EscalationReason.CONSENT_REFUSED)
         return SpeakExact(AFTER_REFUSAL, consent=step, ends_recording=True)
+
+    def _agree_to_recording(self, step: ConsentStep) -> SpeakExact:
+        if self.is_outbound:
+            move(self, CallState.RIGHT_PARTY_CHECK)
+            return SpeakExact(
+                outbound_lines.may_i_speak_with(self.outbound.first_name), consent=step
+            )
+        move(self, CallState.T0_OPEN)
+        return SpeakExact(AFTER_AGREEMENT, consent=step)
