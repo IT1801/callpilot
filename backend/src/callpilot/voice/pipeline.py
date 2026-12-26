@@ -33,6 +33,7 @@ from callpilot.voice.gate import (
 )
 from callpilot.voice.keypad import KeypadGate
 from callpilot.voice.mute import TakeoverMute
+from callpilot.voice.reply_guard import OutboundReplyGuard
 from callpilot.voice.services import CallServices
 from callpilot.voice.timing_observer import TurnTimingObserver
 
@@ -81,6 +82,7 @@ def build_worker(
             ConversationGate(session, recorder, call.handover, call.tool_environment),
             aggregators.user(),
             services.llm,
+            OutboundReplyGuard(session),
             AgentReplyRecorder(session, recorder),
             services.tts,
             TakeoverMute(session),

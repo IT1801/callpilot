@@ -19,6 +19,7 @@ from callpilot.escalation.handover import (
 from callpilot.verification.policy import Action, Tier
 
 LAST_TURN_COUNT = 6
+_PARTIAL = " (partial)"
 VERIFICATION_CHECK_LABEL = "Date of birth and last 4 digits of account number"
 PASSCODE_CHECK_LABEL = "One-time passcode"
 
@@ -42,6 +43,8 @@ AGENT_ACTION_LABELS = {
     Action.OUTBOUND_DECLINE.value: "Said it could not help and offered a person",
     Action.PROPOSE_PROMISE.value: "Took a promise to pay",
     Action.RECORD_PROMISE.value: "Recorded the promise to pay",
+    Action.RECORD_CONTACT_REQUEST.value: "Noted a request from the caller",
+    Action.LEAVE_CALLBACK.value: "Arranged a callback",
 }
 
 
@@ -118,7 +121,7 @@ def _outbound(session: CallSession) -> OutboundHandover | None:
         if promise is None
         else "Promise to pay "
         f"{outbound_lines.rupees_label(promise.amount_rupees * 100)} by "
-        f"{format_date(promise.promised_for)}"
+        f"{format_date(promise.promised_for)}{_PARTIAL if promise.is_partial else ''}"
     )
     return OutboundHandover(
         campaign_name=facts.campaign_name,

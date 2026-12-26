@@ -1,8 +1,8 @@
-import { CircleCheck, CreditCard, OctagonX, Send } from "lucide-react";
+import { CircleCheck, CreditCard, OctagonX, Send, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Transcript } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
-import type { CardBlockIntent, CardBlockSummary, HandoverSummary } from "@/lib/api-schemas";
+import type { CardBlockIntent, CardBlockSummary, HandoverSummary, OutboundHandover } from "@/lib/api-schemas";
 import { formatIstTime } from "@/lib/format";
 
 export function PacketSection({ title, children }: { title: string; children: ReactNode }) {
@@ -20,6 +20,30 @@ export function AiSummary({ summary }: { summary: string }) {
       <p className="mb-1 text-xs font-medium text-muted-foreground">Written by CallPilot AI</p>
       <p className="text-base">{summary}</p>
     </div>
+  );
+}
+
+const NOT_VERIFIED_WARNING = "Not verified: don't discuss the loan";
+
+export function OutboundReminderSection({ outbound }: { outbound: OutboundHandover }) {
+  const warning = outbound.notVerifiedWarning || (outbound.isVerifiedForLoan ? null : NOT_VERIFIED_WARNING);
+  return (
+    <PacketSection title="Outbound reminder">
+      {warning ? (
+        <p className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning-tint px-3 py-2 text-base font-semibold text-warning">
+          <TriangleAlert className="size-4 shrink-0" aria-hidden />
+          {warning}
+        </p>
+      ) : null}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-base">
+        <dt className="text-muted-foreground">Campaign</dt>
+        <dd>{outbound.campaignName}</dd>
+        <dt className="text-muted-foreground">Overdue</dt>
+        <dd className="font-mono">{outbound.overdueAmountLabel}</dd>
+        <dt className="text-muted-foreground">Promise</dt>
+        <dd>{outbound.promiseStatusLabel}</dd>
+      </dl>
+    </PacketSection>
   );
 }
 

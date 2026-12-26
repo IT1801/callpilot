@@ -281,13 +281,98 @@ def asking_what_it_is_about_path(demo) -> Recorded:
         return snapshot(demo, reminder)
 
 
+def wrong_number_path(demo) -> Recorded:
+    with reminder_call(demo, name=LOAN_CAMPAIGN_NAME) as reminder:
+        reminder.agree_to_recording()
+        reminder.say("wrong number")
+        reminder.wait_for_the_server_to_hang_up()
+        assert reminder.ai_lines()[-1] == "I'm sorry for the mix-up. Goodbye."
+        return snapshot(demo, reminder)
+
+
+def asking_why_before_saying_who_they_are_path(demo) -> Recorded:
+    with reminder_call(demo, name=LOAN_CAMPAIGN_NAME) as reminder:
+        reminder.agree_to_recording()
+        reminder.say("why are you calling")
+        assert reminder.ai_lines()[-1] == (
+            "I can share that once I've confirmed I'm speaking with Aarav."
+        )
+        reminder.say("tell me what this call is about")
+        reminder.say("she's out right now")
+        reminder.wait_for_the_server_to_hang_up()
+        return snapshot(demo, reminder)
+
+
+def asking_why_while_waiting_for_the_code_path(demo) -> Recorded:
+    with reminder_call(demo, name=LOAN_CAMPAIGN_NAME) as reminder:
+        reminder.give_the_verification_items()
+        reminder.say("why are you calling me")
+        assert reminder.ai_lines()[-1] == (
+            "I can share that once I've confirmed I'm speaking with Aarav."
+        )
+        settle(reminder)
+        return snapshot(demo, reminder)
+
+
+def unclear_answer_twice_path(demo) -> Recorded:
+    with reminder_call(demo, name=LOAN_CAMPAIGN_NAME) as reminder:
+        reminder.agree_to_recording()
+        reminder.say("hmm")
+        reminder.say("hmm")
+        reminder.wait_for_the_server_to_hang_up()
+        assert "another time" in reminder.ai_lines()[-1]
+        return snapshot(demo, reminder)
+
+
+def dispute_before_verification_path(demo) -> Recorded:
+    with reminder_call(demo, name=LOAN_CAMPAIGN_NAME) as reminder:
+        reminder.confirm_it_is_them()
+        reminder.say("I dispute this")
+        assert "A person will review it" in reminder.ai_lines()[-1]
+        reminder.say("no thanks")
+        reminder.wait_for_the_server_to_hang_up()
+        return snapshot(demo, reminder)
+
+
+def stop_calling_while_waiting_for_the_code_path(demo) -> Recorded:
+    with reminder_call(demo, name=LOAN_CAMPAIGN_NAME) as reminder:
+        reminder.give_the_verification_items()
+        reminder.say("stop calling me")
+        assert "You won't receive more reminder calls" in reminder.ai_lines()[-1]
+        settle(reminder)
+        return snapshot(demo, reminder)
+
+
+def passcode_typed_after_a_dispute_path(demo) -> Recorded:
+    with reminder_call(demo, name=LOAN_CAMPAIGN_NAME) as reminder:
+        reminder.give_the_verification_items()
+        reminder.say("I dispute this")
+        reminder.type_the_code_from_the_text()
+        settle(reminder)
+        return snapshot(demo, reminder)
+
+
+def hang_up_after_a_stop_request_path(demo) -> Recorded:
+    with reminder_call(demo, name=LOAN_CAMPAIGN_NAME) as reminder:
+        reminder.confirm_it_is_them()
+        reminder.say("don't call me again")
+        settle(reminder)
+        return snapshot(demo, reminder)
+
+
 PATHS = {
     "the happy path just before the correct keypad entry": happy_path_before_the_keypad,
     "consent refused": consent_refused_path,
     "not available": not_available_path("she's out right now"),
-    "wrong number": not_available_path("wrong number"),
-    "asks why before saying who they are": not_available_path("why are you calling"),
-    "an unclear answer": not_available_path("hmm"),
+    "wrong number": wrong_number_path,
+    "asks why before saying who they are": asking_why_before_saying_who_they_are_path,
+    "asks why while waiting for the code": asking_why_while_waiting_for_the_code_path,
+    "an unclear answer twice": unclear_answer_twice_path,
+    "a third party": not_available_path("I'm his wife"),
+    "a dispute before verification": dispute_before_verification_path,
+    "stop calling while waiting for the code": stop_calling_while_waiting_for_the_code_path,
+    "a passcode typed after a dispute": passcode_typed_after_a_dispute_path,
+    "a stop request then hanging up": hang_up_after_a_stop_request_path,
     "date of birth mismatch": details_mismatch_path(
         "my date of birth is 1990-01-01 and the last four digits are 4821"
     ),

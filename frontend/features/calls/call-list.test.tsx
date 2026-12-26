@@ -92,3 +92,42 @@ describe("call list rows", () => {
     expect(headings).toEqual(["Started (IST)", "Customer", "Account", "Duration", "Status"]);
   });
 });
+
+describe("call list outbound marker", () => {
+  beforeEach(() => apiGet.mockReset());
+
+  it("marks an outbound call with 'Outbound reminder' and its campaign, with an icon", async () => {
+    await renderCalls([aCall({ direction: "outbound", campaignName: "December reminders" })]);
+
+    const marker = within(dataRows()[0]).getByText("Outbound reminder · December reminders");
+    expect(marker.closest("span.flex")?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("does not mark an inbound call", async () => {
+    await renderCalls([aCall({ direction: "inbound", campaignName: null })]);
+
+    expect(screen.queryByText(/Outbound reminder/)).not.toBeInTheDocument();
+  });
+
+  it("does not mark an inbound call even if a campaign name came with it", async () => {
+    await renderCalls([aCall({ direction: "inbound", campaignName: "December reminders" })]);
+
+    expect(screen.queryByText(/Outbound reminder/)).not.toBeInTheDocument();
+  });
+
+  it("does not mark a call that has no direction", async () => {
+    await renderCalls([aCall()]);
+
+    expect(screen.queryByText(/Outbound reminder/)).not.toBeInTheDocument();
+  });
+
+  it("marks only the outbound call among several", async () => {
+    await renderCalls([
+      aCall({ id: "a", customerName: "Aarav Mehta", direction: "outbound", campaignName: "December reminders" }),
+      aCall({ id: "b", customerName: "Diya Kapoor", direction: "inbound" }),
+    ]);
+
+    expect(within(dataRows()[0]).getByText(/Outbound reminder/)).toBeInTheDocument();
+    expect(within(dataRows()[1]).queryByText(/Outbound reminder/)).not.toBeInTheDocument();
+  });
+});

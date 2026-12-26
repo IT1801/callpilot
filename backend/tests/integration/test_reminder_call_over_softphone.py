@@ -157,7 +157,11 @@ def test_the_campaign_detail_shows_the_promise_the_attempt_and_the_call(aarav_ap
     [row] = detail["borrowers"]
     assert row["lastOutcome"] == "promise_to_pay"
     assert row["lastCallId"] == the_call(aarav_app).id
-    assert row["promise"] == {"amountRupees": 5000, "promisedFor": "2027-01-10"}
+    assert row["promise"] == {
+        "amountRupees": 5000,
+        "promisedFor": "2027-01-10",
+        "isPartial": True,
+    }
 
 
 def test_the_borrower_is_shown_t1_with_the_keypad_while_the_passcode_is_awaited_and_t2_after(

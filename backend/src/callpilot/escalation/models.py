@@ -14,6 +14,8 @@ class EscalationReason(StrEnum):
     PASSCODE_EXPIRED = "passcode_expired"
     CARD_BLOCK_FAILED = "card_block_failed"
     FRAUD_REVIEW = "fraud_review"
+    DISPUTE = "dispute"
+    STOP_CALLING = "stop_calling"
 
 
 class EscalationStatus(StrEnum):
@@ -27,6 +29,7 @@ class CallbackCause(StrEnum):
     NO_SUPERVISOR_FREE = "no_supervisor_free"
     TIMED_OUT = "timed_out"
     CALLER_LEFT = "caller_left"
+    CALLBACK_REQUESTED = "callback_requested"
 
 
 class TakeoverEnd(StrEnum):

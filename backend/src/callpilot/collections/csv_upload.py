@@ -131,12 +131,16 @@ def _loan_problem(customer_id: str, loan_id: str, loans: LoanDirectory) -> str |
 
 
 def _amount_problem(amount: str) -> str | None:
+    if not amount:
+        return "overdue_amount is required"
     if AMOUNT_FORMAT.match(amount) and _paise(amount) > 0:
         return None
     return f"overdue_amount {amount} must be a plain number above 0 with up to 2 decimals"
 
 
 def _since_problem(since: str, today_ist: date) -> str | None:
+    if not since:
+        return "overdue_since is required"
     if DATE_FORMAT.match(since) and _is_calendar_date_before(since, today_ist):
         return None
     return f"overdue_since {since} must be a date before today, written YYYY-MM-DD"

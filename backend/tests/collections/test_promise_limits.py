@@ -6,6 +6,7 @@ from callpilot.collections.promise_rules import check_promise
 from callpilot.conversation.promise import (
     AmountInvalid,
     AmountTooHigh,
+    DateAndAmountOutOfRange,
     DateOutOfWindow,
     PromiseOk,
 )
@@ -66,3 +67,22 @@ def test_when_the_overdue_amount_has_paise_the_whole_rupees_of_it_can_be_promise
 
 def test_a_date_out_of_the_window_is_reported_for_a_fine_amount():
     assert check(100, TODAY + timedelta(days=60)) == DateOutOfWindow(FURTHEST)
+
+
+def test_a_date_out_of_the_window_and_an_amount_above_overdue_report_both_limits_together():
+    assert check(36901, TODAY + timedelta(days=15)) == DateAndAmountOutOfRange(FURTHEST, 36900)
+
+
+def test_both_limits_are_reported_for_a_past_date_and_a_huge_amount_too():
+    assert check(1_000_000, TODAY - timedelta(days=1)) == DateAndAmountOutOfRange(FURTHEST, 36900)
+
+
+def test_the_overdue_rupees_reported_with_both_limits_leave_out_the_paise():
+    result = check(36901, TODAY + timedelta(days=15), overdue_paise=3_690_050)
+
+    assert result == DateAndAmountOutOfRange(FURTHEST, 36900)
+
+
+def test_a_bad_date_with_a_fine_amount_and_a_bad_amount_with_a_fine_date_stay_single_limits():
+    assert check(100, TODAY + timedelta(days=15)) == DateOutOfWindow(FURTHEST)
+    assert check(36901, TODAY) == AmountTooHigh(36900)

@@ -24,6 +24,9 @@ NOVA_BANK_CUSTOMERS = [
     ("cust-ishita", "Ishita Banerjee", "+91 90012 88451", "501200009918"),
     ("cust-karan", "Karan Malhotra", "+91 97001 66329", "501200005507"),
     ("cust-vikram", "Vikram Sethi", "+91 98450 77132", "501200003176"),
+    ("cust-neha", "Neha Joshi", "+91 98110 24680", "501200002648"),
+    ("cust-arjun", "Arjun Rao", "+91 97420 13579", "501200008035"),
+    ("cust-sana", "Sana Qureshi", "+91 99300 86421", "501200001593"),
 ]
 
 DATES_OF_BIRTH = {
@@ -33,6 +36,9 @@ DATES_OF_BIRTH = {
     "cust-ishita": date(1994, 11, 30),
     "cust-karan": date(1979, 7, 18),
     "cust-vikram": date(1983, 2, 27),
+    "cust-neha": date(1990, 6, 14),
+    "cust-arjun": date(1986, 11, 3),
+    "cust-sana": date(1995, 1, 21),
 }
 
 BALANCES_PAISE = {
@@ -42,10 +48,13 @@ BALANCES_PAISE = {
     "cust-ishita": 9_876_543,
     "cust-karan": 3_150_025,
     "cust-vikram": 2_750_000,
+    "cust-neha": 6_420_000,
+    "cust-arjun": 1_985_500,
+    "cust-sana": 8_315_025,
 }
 
 # (customer, posted on, description, amount in paise, direction). Aarav has six, so the
-# five-transaction cap is visible; Diya has two and Rohan none.
+# five-transaction cap is visible; Diya has two; Rohan, Vikram, Neha, Arjun and Sana none.
 TRANSACTIONS = [
     ("cust-aarav", date(2026, 2, 27), "Swiggy order", 54_900, DEBIT),
     ("cust-aarav", date(2026, 2, 25), "Salary credit", 8_500_000, CREDIT),
@@ -73,6 +82,9 @@ LOANS = [
     ("cust-ishita", False, 640_000, date(2025, 12, 5)),
     ("cust-karan", True, 2_250_000, date(2026, 3, 15)),
     ("cust-vikram", True, 1_525_000, date(2026, 3, 20)),
+    ("cust-neha", True, 1_180_000, date(2026, 3, 8)),
+    ("cust-arjun", True, 2_975_000, date(2026, 3, 12)),
+    ("cust-sana", True, 760_500, date(2026, 3, 25)),
 ]
 
 DEBIT_CARD = CardType.DEBIT
@@ -82,7 +94,8 @@ BLOCKED = CardStatus.BLOCKED
 EARLIER_BLOCK = datetime(2026, 1, 15, 9, 30, tzinfo=UTC)
 
 # (customer, type, last four, status). Last fours differ from each account's last four.
-# Diya and Karan have one active card, Aarav two, Ishita one active and one blocked, Rohan none.
+# Diya and Karan have one active card, Aarav two, Ishita one active and one blocked, Rohan only a blocked debit
+# card, and Vikram, Neha, Arjun and Sana none.
 CARDS = [
     ("cust-diya", DEBIT_CARD, "6183", ACTIVE),
     ("cust-aarav", DEBIT_CARD, "3052", ACTIVE),

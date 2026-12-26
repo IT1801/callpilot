@@ -1,4 +1,8 @@
-import type { BorrowerRow, CampaignDetail, CampaignSummary } from "@/lib/api-schemas";
+import type { BorrowerRow, CampaignDetail, CampaignSummary, PromiseSummary } from "@/lib/api-schemas";
+
+export function aPromise(overrides: Partial<PromiseSummary> = {}): PromiseSummary {
+  return { amountRupees: 5000, promisedFor: "2026-12-31", isPartial: false, ...overrides };
+}
 
 export function aBorrower(overrides: Partial<BorrowerRow> = {}): BorrowerRow {
   return {
@@ -13,6 +17,7 @@ export function aBorrower(overrides: Partial<BorrowerRow> = {}): BorrowerRow {
     nextEligibleIst: null,
     skipReason: null,
     attemptsLast7Days: 0,
+    isBeingCalled: false,
     ...overrides,
   };
 }

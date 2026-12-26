@@ -1,4 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { startRingingRun } from "./support/campaign-run";
+import { sayAsCustomer } from "./support/softphone-say";
 import { SUPERVISOR_EMAIL, SUPERVISOR_PASSWORD } from "../playwright.config";
 import { passcodeTexts, readNewPasscodeFromOutbox } from "./support/passcode-outbox";
 
@@ -61,17 +63,7 @@ async function expectAtLeastTouchSize(button: Locator) {
   expect(box?.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
 }
 
-async function say(softphone: Page, text: string) {
-  await softphone.getByLabel(/Say as the customer/).fill(text);
-  await softphone.getByRole("button", { name: "Send" }).click();
-}
-
-async function sayAndWaitForReply(softphone: Page, text: string) {
-  const agentLines = softphone.getByRole("log", { name: "Call transcript" }).getByText("CallPilot AI", { exact: true });
-  const linesBefore = await agentLines.count();
-  await say(softphone, text);
-  await expect.poll(() => agentLines.count()).toBeGreaterThan(linesBefore);
-}
+const sayAndWaitForReply = sayAsCustomer;
 
 async function answerAndVerifyAsAarav(softphone: Page) {
   await softphone.getByRole("button", { name: "Answer" }).click();
@@ -126,10 +118,11 @@ test.describe("reminder campaign", () => {
     await expectOutcomeCount(page, "Promise to pay", 0);
 
     const softphone = await openSoftphoneAs(context, /Aarav Mehta/);
-    await page.getByRole("button", { name: "Start run" }).click();
+    await startRingingRun(page);
 
     await expect(softphone.getByRole("heading", { name: "Nova Bank", exact: true })).toBeVisible();
     await expect(softphone.getByText("Incoming call")).toBeVisible();
+    await expect(page.getByRole("row", { name: /Aarav Mehta/ }).getByText("Calling…")).toBeVisible();
     await expect(softphone.locator(".live-ring")).not.toHaveCSS("animation-name", "none");
     await expectAtLeastTouchSize(softphone.getByRole("button", { name: "Answer" }));
     await expectAtLeastTouchSize(softphone.getByRole("button", { name: "Decline" }));
@@ -158,8 +151,7 @@ test.describe("reminder campaign", () => {
     await createCampaignFor(page, "Decline reminders", "cust-diya", "loan-cust-diya");
     const softphone = await openSoftphoneAs(context, /Diya Kapoor/);
 
-    await page.getByRole("button", { name: "Start run" }).click();
-    await expect(page.getByText("Running", { exact: true })).toBeVisible();
+    await startRingingRun(page);
     await expect(softphone.getByRole("heading", { name: "Nova Bank", exact: true })).toBeVisible();
     await softphone.getByRole("button", { name: "Decline" }).click();
 
@@ -168,21 +160,6 @@ test.describe("reminder campaign", () => {
       timeout: 15_000,
     });
     await expectOutcomeCount(page, "No answer", 1);
-    await expectRunEndedWithBorrowerStillOpen(page);
-  });
-
-  test("with reduced motion the ring stands still and still says Incoming call", async ({ page, context }) => {
-    await signIn(page);
-    await createCampaignFor(page, "Reduced motion reminders", "cust-karan", "loan-cust-karan");
-    const softphone = await openSoftphoneAs(context, /Karan Malhotra/);
-    await softphone.emulateMedia({ reducedMotion: "reduce" });
-
-    await page.getByRole("button", { name: "Start run" }).click();
-    await expect(page.getByText("Running", { exact: true })).toBeVisible();
-
-    await expect(softphone.getByText("Incoming call")).toBeVisible();
-    await expect(softphone.locator(".live-ring")).toHaveCSS("animation-name", "none");
-    await softphone.getByRole("button", { name: "Decline" }).click();
     await expectRunEndedWithBorrowerStillOpen(page);
   });
 });

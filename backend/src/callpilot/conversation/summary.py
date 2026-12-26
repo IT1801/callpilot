@@ -31,6 +31,8 @@ REASON_TEXTS = {
     EscalationReason.PASSCODE_EXPIRED: "The one-time passcode ran out before the caller used it.",
     EscalationReason.CARD_BLOCK_FAILED: "The agent could not complete blocking the caller's card.",
     EscalationReason.FRAUD_REVIEW: "The caller wants a person to look at suspected card fraud.",
+    EscalationReason.DISPUTE: "The person disputes this call and asked for a person to review it.",
+    EscalationReason.STOP_CALLING: "The person asked not to receive more calls.",
 }
 
 SUGGESTED_NEXT_STEPS = {
@@ -50,6 +52,8 @@ SUGGESTED_NEXT_STEPS = {
         "normal process."
     ),
     EscalationReason.FRAUD_REVIEW: "Go through the recent transactions with the caller.",
+    EscalationReason.DISPUTE: "Hear the dispute and review it. Do not argue the point.",
+    EscalationReason.STOP_CALLING: "Confirm the person will not be called again, and answer any questions.",
 }
 
 SUMMARY_SYSTEM_PROMPT = (

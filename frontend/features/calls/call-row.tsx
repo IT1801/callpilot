@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { StatusBadge } from "@/components/status-badge";
+import { OutboundMarker } from "./outbound-marker";
 import type { CallSummary } from "@/lib/api-schemas";
 import { formatCallDuration, formatIstDate, formatIstTime } from "@/lib/format";
 
@@ -21,6 +22,7 @@ export function CallRow({ call, nowMs }: { call: CallSummary; nowMs: number }) {
         >
           {call.customerName}
         </Link>
+        {call.direction === "outbound" && call.campaignName ? <OutboundMarker campaignName={call.campaignName} /> : null}
       </td>
       <td className="px-3 py-1 font-mono text-sm whitespace-nowrap max-md:order-3 max-md:p-0">{call.maskedAccount}</td>
       <td className="px-3 py-1 text-right font-mono text-sm whitespace-nowrap max-md:order-4 max-md:p-0 max-md:text-left">

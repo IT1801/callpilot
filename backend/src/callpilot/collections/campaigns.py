@@ -9,7 +9,7 @@ from sqlmodel import Session, col, select
 from callpilot.banking.loans import loan_directory
 from callpilot.clock import Clock, as_utc, ist_date
 from callpilot.collections.csv_upload import UploadCheck, UploadError, check_borrower_file
-from callpilot.collections.models import Campaign, CampaignBorrower, CampaignStatus
+from callpilot.collections.models import Campaign, CampaignBorrower, CampaignStatus, FinalState
 
 NAME_REQUIRED_MESSAGE = "Enter a campaign name"
 
@@ -80,6 +80,17 @@ def close_run(engine: Engine, campaign_id: str, was_interrupted: bool) -> Campai
         db.add(campaign)
         db.commit()
         return campaign.status
+
+
+def mark_final_state(engine: Engine, borrower_id: int, final_state: FinalState) -> None:
+    """Sets a borrower's final state in this campaign, unless it already has one."""
+    with Session(engine) as db:
+        db.exec(
+            update(CampaignBorrower)
+            .where(CampaignBorrower.id == borrower_id, col(CampaignBorrower.final_state).is_(None))
+            .values(final_state=final_state)
+        )
+        db.commit()
 
 
 def save_skip_reason(engine: Engine, borrower_id: int, reason: str) -> None:

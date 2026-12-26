@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { BorrowerRow } from "@/lib/api-schemas";
-import { aBorrower } from "./campaign-fixtures";
+import { aBorrower, aPromise } from "./campaign-fixtures";
 import { useOutcomeAnnouncement } from "./use-outcome-announcement";
 
 function renderAnnouncement(initial: BorrowerRow[] | undefined) {
@@ -51,10 +51,38 @@ describe("useOutcomeAnnouncement", () => {
     const { result, rerender } = renderAnnouncement([aBorrower({ name: "Aarav Mehta" })]);
 
     rerender({
-      borrowers: [aBorrower({ name: "Aarav Mehta", promise: { amountRupees: 5000, promisedFor: "2026-12-31" } })],
+      borrowers: [aBorrower({ name: "Aarav Mehta", promise: aPromise({ amountRupees: 5000, promisedFor: "2026-12-31" }) })],
     });
 
     expect(result.current).toBe("Aarav Mehta: Promise to pay ₹5,000 · 31 Dec 2026");
+  });
+
+  it("ends the announcement of a partial promise with '· Partial'", () => {
+    const { result, rerender } = renderAnnouncement([aBorrower({ name: "Aarav Mehta" })]);
+
+    rerender({
+      borrowers: [
+        aBorrower({ name: "Aarav Mehta", promise: aPromise({ amountRupees: 5000, promisedFor: "2026-12-31", isPartial: true }) }),
+      ],
+    });
+
+    expect(result.current).toBe("Aarav Mehta: Promise to pay ₹5,000 · 31 Dec 2026 · Partial");
+  });
+
+  it("does not add '· Partial' to a full promise", () => {
+    const { result, rerender } = renderAnnouncement([aBorrower({ name: "Aarav Mehta" })]);
+
+    rerender({ borrowers: [aBorrower({ name: "Aarav Mehta", promise: aPromise({ isPartial: false }) })] });
+
+    expect(result.current).not.toContain("Partial");
+  });
+
+  it("announces a promise that turns partial", () => {
+    const { result, rerender } = renderAnnouncement([aBorrower({ name: "Aarav Mehta", promise: aPromise() })]);
+
+    rerender({ borrowers: [aBorrower({ name: "Aarav Mehta", promise: aPromise({ isPartial: true }) })] });
+
+    expect(result.current).toBe("Aarav Mehta: Promise to pay ₹5,000 · 31 Dec 2026 · Partial");
   });
 
   it("announces a skip reason", () => {

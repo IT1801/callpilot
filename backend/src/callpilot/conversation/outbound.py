@@ -16,6 +16,11 @@ class AttemptOutcome(StrEnum):
     PROMISE_TO_PAY = "promise_to_pay"
 
 
+class ContactRequestKind(StrEnum):
+    DISPUTE = "dispute"
+    STOP_CALLING = "stop_calling"
+
+
 class OutcomeDetail(StrEnum):
     NOT_AVAILABLE = "not_available"
     WRONG_NUMBER = "wrong_number"
@@ -53,6 +58,14 @@ class CampaignLink(Protocol):
 
     def record_promise(self, caller: VerifiedCallerRef, draft: PromiseDraft) -> bool:
         """False when a promise was already recorded for this call."""
+        ...
+
+    def mark_wrong_number(self) -> None:
+        """The borrower is not dialled again in this campaign, from now on."""
+        ...
+
+    def place_hold(self, kind: ContactRequestKind, tier: str) -> None:
+        """A permanent do-not-call hold, written at once so a run in progress skips the borrower."""
         ...
 
     def note_outcome(self, outcome: AttemptOutcome, detail: OutcomeDetail | None) -> None: ...

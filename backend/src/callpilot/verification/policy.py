@@ -25,6 +25,7 @@ class Action(StrEnum):
     PROPOSE_PROMISE = "propose_promise"
     DECLINE_TO_PROMISE = "decline_to_promise"
     RECORD_PROMISE = "record_promise"
+    LEAVE_CALLBACK = "leave_callback"
 
 
 TIERS_LOW_TO_HIGH = (Tier.T0, Tier.T1, Tier.T2)
@@ -47,6 +48,7 @@ MINIMUM_TIER_BY_ACTION: dict[str, Tier] = {
     Action.PROPOSE_PROMISE: Tier.T2,
     Action.DECLINE_TO_PROMISE: Tier.T2,
     Action.RECORD_PROMISE: Tier.T2,
+    Action.LEAVE_CALLBACK: Tier.T0,
 }
 
 

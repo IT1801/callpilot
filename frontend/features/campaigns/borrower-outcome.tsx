@@ -1,15 +1,23 @@
-import { CalendarClock, CircleCheck, CircleDashed, PhoneCall } from "lucide-react";
+import { CalendarClock, CircleCheck, CircleDashed, CircleDot, PhoneCall, PhoneOutgoing } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import type { BorrowerRow } from "@/lib/api-schemas";
+import type { BorrowerRow, PromiseSummary } from "@/lib/api-schemas";
 import { formatIstDate, formatIstTime, formatRupees } from "@/lib/format";
 import { detailLabel, NOT_CALLED_LABEL, outcomeLabel } from "./outcome-labels";
 
-function PromiseOutcome({ promise }: { promise: NonNullable<BorrowerRow["promise"]> }) {
+function PromiseOutcome({ promise }: { promise: PromiseSummary }) {
   return (
-    <Badge tone="success" className="h-auto min-h-5 whitespace-normal normal-case">
-      <CircleCheck aria-hidden />
-      Promise to pay {formatRupees(promise.amountRupees)} · {formatIstDate(promise.promisedFor)}
-    </Badge>
+    <span className="flex flex-col items-start gap-0.5">
+      <Badge tone="success" className="h-auto min-h-5 whitespace-normal normal-case">
+        <CircleCheck aria-hidden />
+        Promise to pay {formatRupees(promise.amountRupees)} · {formatIstDate(promise.promisedFor)}
+      </Badge>
+      {promise.isPartial ? (
+        <Badge tone="warning">
+          <CircleDot aria-hidden />
+          Partial
+        </Badge>
+      ) : null}
+    </span>
   );
 }
 
@@ -45,9 +53,19 @@ function AttemptOutcome({ outcome, detail }: { outcome: string; detail: string |
   );
 }
 
+function CallingOutcome() {
+  return (
+    <Badge tone="live">
+      <PhoneOutgoing aria-hidden />
+      Calling…
+    </Badge>
+  );
+}
+
 function LastOutcome({ borrower }: { borrower: BorrowerRow }) {
   if (borrower.promise) return <PromiseOutcome promise={borrower.promise} />;
   if (borrower.lastOutcome) return <AttemptOutcome outcome={borrower.lastOutcome} detail={borrower.lastDetail} />;
+  if (borrower.isBeingCalled) return <CallingOutcome />;
   return (
     <Badge tone="neutral">
       <CircleDashed aria-hidden />

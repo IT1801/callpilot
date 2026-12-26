@@ -108,10 +108,14 @@ def test_the_text_holds_only_last_four_digits_and_never_a_full_card_or_account_n
         bench.say_yes_and_block()
 
     body = only_text(bench)
+    reference = reference_in(body)
     text_without_time = re.sub(r"\d{2} \w{3} \d{4}, \d{2}:\d{2}", "", body)
-    assert not re.search(r"\d{5,}", text_without_time)
+    text_without_reference = re.sub(r"REF-\w+", "", text_without_time)
+    assert REFERENCE_SHAPE.fullmatch(reference)
+    assert f"Reference {reference}." in body
+    assert not re.search(r"\d{5,}", text_without_reference)
     assert AARAV_ACCOUNT not in body
-    assert set(FOUR_DIGITS.findall(text_without_time)) <= {"6183", "3052", "7716"}
+    assert set(FOUR_DIGITS.findall(text_without_reference)) <= {"6183", "3052", "7716"}
 
 
 def test_the_text_never_carries_the_passcode(seeded_engine):

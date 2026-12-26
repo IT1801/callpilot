@@ -36,6 +36,8 @@ def handle_request_human(
         session.mark_awaiting_human(EscalationReason.PASSCODE_EXPIRED)
     elif session.is_answering_fraud_review_offer:
         session.mark_awaiting_human(EscalationReason.FRAUD_REVIEW)
+    elif session.is_answering_contact_offer:
+        session.mark_awaiting_human(session.contact_escalation_reason)
     else:
         session.mark_awaiting_human(session.reason_for_person_requested_now())
     return ToolOutcome.spoken("connecting_to_person", lines.CONNECTING_TO_PERSON)

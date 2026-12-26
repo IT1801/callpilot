@@ -8,7 +8,7 @@ from sqlalchemy import Engine
 
 from callpilot.audit.trail import AuditTrail
 from callpilot.clock import Clock, as_utc
-from callpilot.conversation import lines
+from callpilot.conversation import lines, outbound_lines
 from callpilot.conversation.call_actions import SpeakLine
 from callpilot.conversation.handover_context import collect_handover_context
 from callpilot.conversation.session import CallSession
@@ -25,6 +25,12 @@ class HandoverServices:
     escalations: EscalationService
     narrate: Narrator
     has_free_supervisor: Callable[[], bool]
+
+
+def _callback_line(cause: CallbackCause) -> str:
+    if cause is CallbackCause.CALLBACK_REQUESTED:
+        return outbound_lines.CALLBACK_GOODBYE
+    return lines.CALLBACK_PROMISE
 
 
 class HandoverFlow:
@@ -79,11 +85,29 @@ class HandoverFlow:
         """Runs when the call is over: a caller who left while waiting leaves a callback."""
         if self._escalation_task is not None:
             await self._escalation_task
+        if self._escalation_id is None and self._session.contact_request is not None:
+            await self._escalate_after_the_call()
+            return
         if self._escalation_id is None or self._agent_ended_call:
             return
         if self._services.escalations.mark_callback_needed(
             self._escalation_id, CallbackCause.CALLER_LEFT
         ):
+            self._abandon_call()
+
+    async def _escalate_after_the_call(self) -> None:
+        """A dispute or stop request always leaves an escalation, even if the caller then left."""
+        try:
+            self._escalation_id = await self._create_escalation(self._now())
+        except Exception as error:  # noqa: BLE001 - the request must not be lost with the call
+            logger.error(
+                f"call_id={self._session.call_id} escalation failed: {type(error).__name__}"
+            )
+            return
+        marked = self._services.escalations.mark_callback_needed(
+            self._escalation_id, CallbackCause.CALLER_LEFT
+        )
+        if marked and not self._agent_ended_call:
             self._abandon_call()
 
     async def _escalate(self, waiting_since: datetime) -> None:
@@ -97,7 +121,9 @@ class HandoverFlow:
                 lines.CALLBACK_PROMISE, ends_call=True, abandons_call=True
             )
             return
-        if self._services.has_free_supervisor():
+        if self._session.callback_requested:
+            self._take_callback_path(CallbackCause.CALLBACK_REQUESTED)
+        elif self._services.has_free_supervisor():
             self._hold_deadline = waiting_since + HOLD_TIMEOUT
         else:
             self._take_callback_path(CallbackCause.NO_SUPERVISOR_FREE)
@@ -123,7 +149,7 @@ class HandoverFlow:
 
     def _take_callback_path(self, cause: CallbackCause) -> None:
         if self._services.escalations.mark_callback_needed(self._escalation_id, cause):
-            self._pending_line = SpeakLine(lines.CALLBACK_PROMISE, ends_call=True)
+            self._pending_line = SpeakLine(_callback_line(cause), ends_call=True)
 
     def _now(self) -> datetime:
         return as_utc(self._clock())

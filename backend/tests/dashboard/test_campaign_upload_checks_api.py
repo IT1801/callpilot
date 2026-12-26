@@ -63,6 +63,8 @@ def stored_rows(demo) -> tuple[int, int]:
             "cust-ishita,loan-cust-ishita,100,2026-11-05,",
             "loan_id loan-cust-ishita is not an active loan",
         ),
+        ("cust-aarav,loan-cust-aarav,,2026-11-05,", "overdue_amount is required"),
+        ("cust-aarav,loan-cust-aarav,100,,", "overdue_since is required"),
         (",loan-cust-aarav,100,2026-11-05,", "customer_id is required"),
         ("cust-aarav,,100,2026-11-05,", "loan_id is required"),
         (
@@ -111,6 +113,16 @@ def test_a_bad_row_is_refused_with_its_exact_message_and_the_first_data_row_is_r
     demo, row, message
 ):
     assert errors_of(demo, row) == [{"row": 2, "message": message}]
+
+
+@pytest.mark.parametrize("cell", ["", "   "], ids=["empty", "blank"])
+def test_an_empty_amount_or_date_cell_says_required_without_a_stray_space(demo, cell):
+    [amount_error] = errors_of(demo, f"cust-aarav,loan-cust-aarav,{cell},2026-11-05,")
+    [since_error] = errors_of(demo, f"cust-aarav,loan-cust-aarav,100,{cell},")
+
+    assert amount_error == {"row": 2, "message": "overdue_amount is required"}
+    assert since_error == {"row": 2, "message": "overdue_since is required"}
+    assert "  " not in amount_error["message"] + since_error["message"]
 
 
 def test_a_bad_row_after_a_clean_one_is_row_3_because_the_header_is_row_1(demo):

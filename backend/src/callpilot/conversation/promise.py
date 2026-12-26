@@ -24,11 +24,17 @@ class AmountTooHigh:
 
 
 @dataclass(frozen=True)
+class DateAndAmountOutOfRange:
+    latest: date
+    overdue_rupees: int
+
+
+@dataclass(frozen=True)
 class AmountInvalid:
     pass
 
 
-PromiseCheck = PromiseOk | DateOutOfWindow | AmountTooHigh | AmountInvalid
+PromiseCheck = PromiseOk | DateOutOfWindow | AmountTooHigh | DateAndAmountOutOfRange | AmountInvalid
 
 
 @dataclass(frozen=True)
@@ -46,4 +52,6 @@ class PromiseRequest:
     today: date
     draft: PromiseDraft | None = None
     unclear_confirmations: int = 0
+    reasks_used: int = 0
+    readback_refusals: int = 0
     recorded: bool = False

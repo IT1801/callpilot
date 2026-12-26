@@ -43,12 +43,39 @@ RIGHT_PARTY_PHRASES = (
     ("he's out", "not_available"),
     ("not here", "not_available"),
     ("not available", "not_available"),
+    ("wife", "third_party"),
+    ("husband", "third_party"),
+    ("brother", "third_party"),
+    ("sister", "third_party"),
+    ("mother", "third_party"),
+    ("father", "third_party"),
     ("it's me", "it_is_me"),
     ("it is me", "it_is_me"),
     ("speaking", "it_is_me"),
     ("yes", "it_is_me"),
 )
 PROMISE = re.compile(r"(\d[\d,]*)\D{0,12}?(\d{4}-\d{2}-\d{2})")
+AMOUNT = re.compile(r"(?<![\d-])(\d[\d,]*)\s?(k)?\b(?!-)", re.IGNORECASE)
+SPOKEN_DATE = re.compile(
+    r"\b(?:tomorrow|today|(?:next |this )?(?:monday|tuesday|wednesday|thursday|friday|saturday"
+    r"|sunday)|the \d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)\b)",
+    re.IGNORECASE,
+)
+CONTACT_REQUEST_WORDS = (
+    ("stop calling", "stop_calling"),
+    ("don't call", "stop_calling"),
+    ("do not call", "stop_calling"),
+    ("never call", "stop_calling"),
+    ("remove my number", "stop_calling"),
+    ("dispute", "dispute"),
+    ("already paid", "dispute"),
+    ("not my loan", "dispute"),
+    ("isn't my", "dispute"),
+    ("not mine", "dispute"),
+)
+PERSON_WORDS = ("person", "human", "supervisor", "agent")
+CANNOT_COMMIT_PHRASES = ("can't commit", "cannot commit", "can't promise", "not sure when")
+BAD_TIME_PHRASES = ("bad time", "not a good time", "busy right now")
 CARD_SELECTION = re.compile(r"\b(?:all|both|every|debit|credit)\b|(?<!\d)\d{4}(?!\d)")
 
 
@@ -103,14 +130,38 @@ def _react_to_caller(text: str, tool_names: Collection[str]) -> FakeReply:
 def _outbound_tool_call(
     text: str, lowered: str, tool_names: Collection[str]
 ) -> FakeToolCall | None:
+    if "answer_right_party" in tool_names and _mentions(lowered, PERSON_WORDS):
+        return FakeToolCall("request_human")
     if "answer_right_party" in tool_names:
         answer = next((value for phrase, value in RIGHT_PARTY_PHRASES if phrase in lowered), None)
         return FakeToolCall("answer_right_party", {"answer": answer or "unclear"})
+    if "record_contact_request" in tool_names:
+        kind = next((value for phrase, value in CONTACT_REQUEST_WORDS if phrase in lowered), None)
+        if kind is not None:
+            return FakeToolCall("record_contact_request", {"kind": kind})
+    if "ask_call_purpose" in tool_names and "why" in lowered:
+        return FakeToolCall("ask_call_purpose")
+    return _promise_tool_call(text, lowered, tool_names)
+
+
+def _promise_tool_call(text: str, lowered: str, tool_names: Collection[str]) -> FakeToolCall | None:
+    if "propose_promise" not in tool_names:
+        return None
+    if _mentions(lowered, BAD_TIME_PHRASES):
+        return FakeToolCall("decline_to_promise", {"reason": "bad_time"})
+    if _mentions(lowered, CANNOT_COMMIT_PHRASES):
+        return FakeToolCall("decline_to_promise", {"reason": "cannot_commit"})
     promise = PROMISE.search(text)
-    if promise and "propose_promise" in tool_names:
+    if promise:
         amount = int(promise.group(1).replace(",", ""))
         return FakeToolCall(
             "propose_promise", {"amount_rupees": amount, "promise_date": promise.group(2)}
+        )
+    spoken_date, amount = SPOKEN_DATE.search(text), AMOUNT.search(text)
+    if spoken_date and amount:
+        rupees = int(amount.group(1).replace(",", "")) * (1000 if amount.group(2) else 1)
+        return FakeToolCall(
+            "propose_promise", {"amount_rupees": rupees, "promise_date": spoken_date.group()}
         )
     return None
 

@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import type { EscalationCard as EscalationCardData } from "@/lib/api-schemas";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FollowUpReasonBadge } from "./follow-up-reason-badge";
 import { EscalationStatusBadge, STATUS_BAR_CLASS } from "./escalation-status-badge";
 import { UrgentBadge } from "./urgent-badge";
 import { ESCALATION_ID_ATTRIBUTE } from "./use-inbox-navigation";
@@ -46,6 +47,7 @@ export function EscalationCard({ escalation, receivedAtMs, nowMs, isSelected, is
             <span className={cn("text-sm", isNew ? "font-semibold" : "font-medium")}>{escalation.customerName}</span>
             {escalation.isUrgent ? <UrgentBadge /> : null}
             <TierBadge tier={escalation.tier} />
+            <FollowUpReasonBadge reason={escalation.reason} />
             {isNew ? <Badge tone="neutral">New</Badge> : null}
           </span>
           <span className="shrink-0 font-mono text-xs">{wait.verb} {formatDuration(wait.seconds * 1000)}</span>

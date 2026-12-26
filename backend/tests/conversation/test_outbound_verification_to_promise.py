@@ -53,7 +53,13 @@ def test_no_account_read_is_offered_to_the_model_while_waiting_for_the_passcode(
 
     offered = {tool.name for tool in bench.session.offered_tools()}
 
-    assert offered == {"resend_passcode", "request_human", "outbound_decline"}
+    assert offered == {
+        "resend_passcode",
+        "record_contact_request",
+        "ask_call_purpose",
+        "request_human",
+        "outbound_decline",
+    }
 
 
 def test_the_passcode_text_does_not_mention_a_loan_an_amount_or_a_payment(seeded_engine):
@@ -150,6 +156,8 @@ def test_at_t2_the_model_may_propose_a_promise_and_read_account_facts_but_not_bl
 
     assert offered == [
         "propose_promise",
+        "decline_to_promise",
+        "record_contact_request",
         "get_balance",
         "get_recent_transactions",
         "get_next_emi",
@@ -215,29 +223,84 @@ def test_a_promise_fourteen_days_ahead_is_accepted(seeded_engine):
     assert bench.session.state is CallState.CONFIRMING_PROMISE
 
 
+LATEST_DATE_LINE = (
+    "I can only take a promise for a date up to 13 January 2027. "
+    "On which date, from today up to then, will you pay?"
+)
+ABOVE_OVERDUE_LINE = (
+    "The overdue amount is ₹36,900, so I can't take a promise for more than that. "
+    "How much will you pay?"
+)
+BOTH_LIMITS_LINE = (
+    "I can only take a promise for a date up to 13 January 2027, and the overdue amount is "
+    "₹36,900, so I can't take more than that. How much will you pay, and on what date?"
+)
+ASK_AGAIN_LINE = "Sorry, I didn't get that. How much will you pay, and on what date?"
+
+
 @pytest.mark.parametrize(
-    ("amount", "on"),
+    ("amount", "on", "line"),
     [
-        (5000, "2027-01-14"),
-        (5000, "2026-12-29"),
-        (36901, "2027-01-10"),
-        (0, "2027-01-10"),
-        (-5, "2027-01-10"),
-        ("five thousand", "2027-01-10"),
-        (5000, "next friday"),
-        (5000, ""),
-        (5000, None),
-        (None, "2027-01-10"),
-        (True, "2027-01-10"),
+        (5000, "2027-01-14", LATEST_DATE_LINE),
+        (5000, "2026-12-29", LATEST_DATE_LINE),
+        (36901, "2027-01-10", ABOVE_OVERDUE_LINE),
+        (36901, "2027-03-01", BOTH_LIMITS_LINE),
+        (0, "2027-01-10", ASK_AGAIN_LINE),
+        (-5, "2027-01-10", ASK_AGAIN_LINE),
+        ("five thousand", "2027-01-10", ASK_AGAIN_LINE),
+        (5000, "", ASK_AGAIN_LINE),
+        (5000, None, ASK_AGAIN_LINE),
+        (None, "2027-01-10", ASK_AGAIN_LINE),
+        (True, "2027-01-10", ASK_AGAIN_LINE),
+    ],
+    ids=[
+        "date-after-the-window",
+        "date-in-the-past",
+        "amount-above-overdue",
+        "both-wrong-one-combined-line",
+        "amount-zero",
+        "amount-negative",
+        "amount-in-words",
+        "date-empty",
+        "date-missing",
+        "amount-missing",
+        "amount-a-boolean",
     ],
 )
-def test_a_promise_outside_the_limits_is_not_taken_and_a_person_is_offered(
-    seeded_engine, amount, on
+def test_a_first_promise_outside_the_limits_is_not_taken_and_is_asked_again_once(
+    seeded_engine, amount, on, line
 ):
     bench = OutboundBench(seeded_engine)
     bench.reach_verified()
 
     outcome = bench.run("propose_promise", amount_rupees=amount, promise_date=on)
+
+    assert outcome.say == line
+    assert outcome.ends_call is False
+    assert bench.session.state is CallState.T2_VERIFIED
+    assert bench.link.recorded == []
+    assert bench.link.noted == []
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ((5000, "2027-03-01"), (5000, "2027-03-01")),
+        ((5000, "2027-03-01"), (36901, "2027-01-10")),
+        ((36901, "2027-01-10"), (5000, "2027-03-01")),
+        ((36901, "2027-01-10"), (36901, "2027-01-10")),
+        ((0, "2027-01-10"), (0, "2027-01-10")),
+        ((5000, "2027-03-01"), (5000, None)),
+    ],
+)
+def test_a_second_promise_outside_the_limits_records_nothing_and_offers_a_person(
+    seeded_engine, first, second
+):
+    bench = OutboundBench(seeded_engine)
+    bench.reach_verified()
+    bench.run("propose_promise", amount_rupees=first[0], promise_date=first[1])
+
+    outcome = bench.run("propose_promise", amount_rupees=second[0], promise_date=second[1])
 
     assert outcome.say == outbound_lines.NO_PROMISE_OFFER_PERSON
     assert bench.session.state is CallState.T2_VERIFIED
@@ -246,10 +309,23 @@ def test_a_promise_outside_the_limits_is_not_taken_and_a_person_is_offered(
     assert bench.session.person_offered_on_utterance == bench.session.utterances_heard
 
 
-def test_after_an_out_of_range_promise_a_yes_to_the_offer_connects_a_person(seeded_engine):
+def test_a_valid_second_answer_after_a_bad_first_one_is_read_back_as_normal(seeded_engine):
     bench = OutboundBench(seeded_engine)
     bench.reach_verified()
     bench.run("propose_promise", amount_rupees=5000, promise_date="2027-03-01")
+
+    outcome = bench.run("propose_promise", amount_rupees=5000, promise_date="2027-01-10")
+
+    assert outcome.say == READ_BACK
+    assert bench.session.state is CallState.CONFIRMING_PROMISE
+    assert bench.link.noted == []
+
+
+def test_after_two_out_of_range_promises_a_yes_to_the_offer_connects_a_person(seeded_engine):
+    bench = OutboundBench(seeded_engine)
+    bench.reach_verified()
+    bench.run("propose_promise", amount_rupees=5000, promise_date="2027-03-01")
+    bench.run("propose_promise", amount_rupees=5000, promise_date="2027-03-02")
 
     bench.session.handle_utterance("yes please")
     outcome = bench.run("request_human")
@@ -359,27 +435,72 @@ def test_an_unclear_answer_to_the_read_back_is_read_back_again_once(seeded_engin
     assert bench.session.state is CallState.CONFIRMING_PROMISE
 
 
-def test_a_second_unclear_answer_counts_as_a_no_and_nothing_is_recorded(seeded_engine):
+def test_a_second_unclear_answer_counts_as_a_no_and_asks_for_the_amount_and_date_again(
+    seeded_engine,
+):
     bench = OutboundBench(seeded_engine)
     bench.reach_promise_confirmation()
     bench.hear("hmm")
 
-    outcome = bench.say_and_run_code_action("hmm")
+    reply = bench.hear("hmm")
 
-    assert outcome.say == outbound_lines.NO_PROMISE_OFFER_PERSON
-    assert bench.link.recorded == []
+    assert reply == SpeakExact(outbound_lines.READBACK_REFUSED_ASK_AGAIN)
     assert bench.session.state is CallState.T2_VERIFIED
+    assert bench.session.promise.draft is None
+    assert bench.link.recorded == []
 
 
-def test_a_no_to_the_read_back_records_nothing_and_offers_a_person(seeded_engine):
+def test_a_no_to_the_read_back_records_nothing_and_asks_for_the_amount_and_date_again(
+    seeded_engine,
+):
     bench = OutboundBench(seeded_engine)
     bench.reach_promise_confirmation()
+
+    reply = bench.hear("no")
+
+    assert reply == SpeakExact("No problem. How much will you pay, and on what date?")
+    assert bench.session.state is CallState.T2_VERIFIED
+    assert bench.session.promise.draft is None
+    assert bench.link.recorded == []
+    assert bench.link.noted == []
+
+
+def test_a_second_no_at_the_read_back_records_nothing_and_offers_a_person(seeded_engine):
+    bench = OutboundBench(seeded_engine)
+    bench.reach_promise_confirmation()
+    bench.hear("no")
+    bench.run("propose_promise", amount_rupees=3000, promise_date="2027-01-12")
 
     outcome = bench.say_and_run_code_action("no")
 
     assert outcome.say == outbound_lines.NO_PROMISE_OFFER_PERSON
     assert bench.link.recorded == []
     assert bench.link.noted == [(AttemptOutcome.CONNECTED, OutcomeDetail.NO_PROMISE)]
+    assert bench.session.state is CallState.T2_VERIFIED
+
+
+def test_a_new_promise_after_a_no_is_read_back_and_a_yes_records_that_one(seeded_engine):
+    bench = OutboundBench(seeded_engine)
+    bench.reach_promise_confirmation()
+    bench.hear("no")
+
+    bench.run("propose_promise", amount_rupees=3000, promise_date="2027-01-12")
+    outcome = bench.say_and_run_code_action("yes")
+
+    assert bench.link.recorded == [PromiseDraft(3000, date(2027, 1, 12), is_partial=True)]
+    assert outcome.ends_call is True
+
+
+def test_a_new_promise_after_an_unclear_pair_gets_a_fresh_unclear_allowance(seeded_engine):
+    bench = OutboundBench(seeded_engine)
+    bench.reach_promise_confirmation()
+    bench.hear("hmm")
+    bench.hear("hmm")
+    bench.run("propose_promise", amount_rupees=3000, promise_date="2027-01-12")
+
+    reply = bench.hear("hmm")
+
+    assert reply.text.startswith("Sorry, I didn't catch that. Just to confirm")
 
 
 def test_asking_for_a_person_during_the_read_back_goes_to_a_person_not_a_promise(seeded_engine):

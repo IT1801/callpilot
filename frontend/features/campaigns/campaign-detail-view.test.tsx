@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import type { CampaignDetail } from "@/lib/api-schemas";
 import type { ServerEvent } from "@/lib/use-server-events";
-import { aBorrower, aCampaign, aCampaignDetail } from "./campaign-fixtures";
+import { aBorrower, aCampaign, aCampaignDetail, aPromise } from "./campaign-fixtures";
 import { CampaignDetailView } from "./campaign-detail-view";
 
 const apiGet = vi.fn();
@@ -69,7 +69,7 @@ describe("CampaignDetailView", () => {
       await renderDetail(
         aCampaignDetail({
           borrowers: [
-            aBorrower({ row: 2, name: "Aarav Mehta", promise: { amountRupees: 5000, promisedFor: "2026-12-31" } }),
+            aBorrower({ row: 2, name: "Aarav Mehta", promise: aPromise({ amountRupees: 5000, promisedFor: "2026-12-31" }) }),
             aBorrower({ row: 3, name: "Diya Kapoor", overdueAmountPaise: 1_250_000, lastOutcome: "no_answer" }),
           ],
         }),
@@ -138,7 +138,7 @@ describe("CampaignDetailView", () => {
     it("loads the campaign again when it is updated, and shows the new row", async () => {
       await renderDetail();
       const updated = aCampaignDetail({
-        borrowers: [aBorrower({ promise: { amountRupees: 5000, promisedFor: "2026-12-31" } })],
+        borrowers: [aBorrower({ promise: aPromise({ amountRupees: 5000, promisedFor: "2026-12-31" }) })],
       });
       serveApi(() => Promise.resolve(updated));
 

@@ -123,11 +123,16 @@ def _borrower_row(
         name=customer.name,
         loan_id=borrower.loan_id,
         overdue_amount_paise=borrower.overdue_paise,
+        is_being_called=attempt is not None and attempt.outcome is None,
         attempts_last_7_days=_attempts_in_last_7_days(standing.dial_times, now),
         last_outcome=attempt.outcome.value if attempt and attempt.outcome else None,
         last_detail=attempt.detail.value if attempt and attempt.detail else None,
         last_call_id=attempt.call_id if attempt else None,
-        promise=PromiseOut(amount_rupees=promise.amount_rupees, promised_for=promise.promised_for)
+        promise=PromiseOut(
+            amount_rupees=promise.amount_rupees,
+            promised_for=promise.promised_for,
+            is_partial=promise.is_partial,
+        )
         if promise
         else None,
         next_eligible_ist=live_skip.next_eligible_ist if live_skip else None,

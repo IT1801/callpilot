@@ -1,4 +1,4 @@
-"""Vikram Sethi is the sixth demo customer: he verifies with his own details and has a loan but no cards."""
+"""Vikram Sethi is a demo customer: he verifies with his own details and has a loan but no cards."""
 
 from datetime import date
 

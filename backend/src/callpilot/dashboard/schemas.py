@@ -121,6 +121,7 @@ class OutboundHandoverOut(ApiModel):
     overdue_amount_label: str
     promise_status_label: str
     is_verified_for_loan: bool
+    not_verified_warning: str | None = None
 
 
 class HandoverSummaryOut(ApiModel):
@@ -234,6 +235,7 @@ class OutcomeCountsOut(ApiModel):
 class PromiseOut(ApiModel):
     amount_rupees: int
     promised_for: date
+    is_partial: bool
 
 
 class BorrowerRowOut(ApiModel):
@@ -242,6 +244,7 @@ class BorrowerRowOut(ApiModel):
     loan_id: str
     overdue_amount_paise: int
     attempts_last_7_days: int
+    is_being_called: bool
     last_outcome: str | None
     last_detail: str | None
     last_call_id: str | None

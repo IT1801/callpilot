@@ -7,11 +7,18 @@ from sqlmodel import Session, select
 from callpilot.audit.trail import AuditTrail
 from callpilot.banking.verified_caller import VerifiedCallerRef, require_step_up
 from callpilot.clock import Clock, ist_date
-from callpilot.collections import attempts, outcomes, promises
-from callpilot.collections.models import Campaign, CampaignBorrower, PromiseToPay
+from callpilot.collections import attempts, campaigns, holds, outcomes, promises
+from callpilot.collections.models import (
+    Campaign,
+    CampaignBorrower,
+    FinalState,
+    HoldReason,
+    PromiseToPay,
+)
 from callpilot.collections.promise_rules import check_promise
 from callpilot.conversation.outbound import (
     AttemptOutcome,
+    ContactRequestKind,
     OutboundHandoverFacts,
     OutcomeDetail,
 )
@@ -73,6 +80,22 @@ class CampaignCallLink:
             self.note_outcome(AttemptOutcome.PROMISE_TO_PAY, None)
             self._publish_update()
         return recorded
+
+    def mark_wrong_number(self) -> None:
+        campaigns.mark_final_state(self._engine, self._borrower_id, FinalState.WRONG_NUMBER)
+        self.note_outcome(AttemptOutcome.CONNECTED, OutcomeDetail.WRONG_NUMBER)
+        self._publish_update()
+
+    def place_hold(self, kind: ContactRequestKind, tier: str) -> None:
+        with Session(self._engine) as db:
+            customer_id = db.get(CampaignBorrower, self._borrower_id).customer_id
+        holds.place_hold(
+            self._engine, self._audit, self._clock, customer_id, HoldReason(kind.value),
+            self._call_id, self._campaign_id, tier,
+        )  # fmt: skip
+        campaigns.mark_final_state(self._engine, self._borrower_id, FinalState.OPTED_OUT)
+        self.note_outcome(AttemptOutcome.OPTED_OUT, None)
+        self._publish_update()
 
     def note_outcome(self, outcome: AttemptOutcome, detail: OutcomeDetail | None) -> None:
         self._noted.append((outcome, detail))

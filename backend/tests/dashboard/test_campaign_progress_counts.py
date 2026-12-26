@@ -240,6 +240,7 @@ def test_the_detail_json_has_only_the_documented_keys(demo):
         "lastOutcome",
         "lastDetail",
         "lastCallId",
+        "isBeingCalled",
         "promise",
         "nextEligibleIst",
         "skipReason",
@@ -256,3 +257,61 @@ def test_no_borrower_row_holds_any_customer_identity_beyond_the_name_and_loan(de
     for value in ("501200004821", "1988-04-12", "98765"):
         assert value not in text
     assert stored.loan_id in text
+
+
+# --- isBeingCalled ---
+
+
+def being_called(demo, campaign_id: str) -> list[bool]:
+    return [row["isBeingCalled"] for row in detail_of(demo, campaign_id)["borrowers"]]
+
+
+def test_a_borrower_who_was_never_called_is_not_being_called(demo):
+    campaign_id = create_campaign(demo, AARAV_ROW)
+
+    assert being_called(demo, campaign_id) == [False]
+
+
+def test_a_borrower_whose_latest_attempt_is_pending_is_being_called(demo):
+    campaign_id = create_campaign(demo, AARAV_ROW, DIYA_ROW)
+    Ledger(demo).attempt(borrowers(demo, campaign_id)[0], None)
+
+    assert being_called(demo, campaign_id) == [True, False]
+
+
+def test_a_borrower_is_no_longer_being_called_once_the_attempt_has_an_outcome(demo):
+    campaign_id = create_campaign(demo, AARAV_ROW)
+    Ledger(demo).attempt(borrowers(demo, campaign_id)[0], AttemptOutcome.NO_ANSWER)
+
+    assert being_called(demo, campaign_id) == [False]
+
+
+def test_a_pending_attempt_in_another_campaign_does_not_make_this_row_being_called(demo):
+    this_campaign = create_campaign(demo, AARAV_ROW, name="This")
+    other_campaign = create_campaign(demo, AARAV_ROW, name="Other")
+    Ledger(demo).attempt(borrowers(demo, other_campaign)[0], None)
+
+    assert being_called(demo, this_campaign) == [False]
+    assert being_called(demo, other_campaign) == [True]
+
+
+def test_a_new_pending_attempt_after_an_earlier_finished_one_is_being_called_again(demo):
+    campaign_id = create_campaign(demo, AARAV_ROW)
+    [aarav] = borrowers(demo, campaign_id)
+    ledger = Ledger(demo)
+    ledger.attempt(aarav, AttemptOutcome.NO_ANSWER)
+    assert being_called(demo, campaign_id) == [False]
+
+    ledger.attempt(aarav, None)
+
+    assert being_called(demo, campaign_id) == [True]
+
+
+def test_a_finished_latest_attempt_wins_over_an_earlier_pending_one(demo):
+    campaign_id = create_campaign(demo, AARAV_ROW)
+    [aarav] = borrowers(demo, campaign_id)
+    ledger = Ledger(demo)
+    ledger.attempt(aarav, None)
+    ledger.attempt(aarav, AttemptOutcome.FAILED)
+
+    assert being_called(demo, campaign_id) == [False]

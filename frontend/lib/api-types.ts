@@ -467,6 +467,8 @@ export interface components {
             overdueAmountPaise: number;
             /** Attemptslast7Days */
             attemptsLast7Days: number;
+            /** Isbeingcalled */
+            isBeingCalled: boolean;
             /** Lastoutcome */
             lastOutcome: string | null;
             /** Lastdetail */
@@ -714,7 +716,7 @@ export interface components {
          * EscalationReason
          * @enum {string}
          */
-        EscalationReason: "human_requested" | "consent_refused" | "verification_failed" | "unresolved" | "passcode_expired" | "card_block_failed" | "fraud_review";
+        EscalationReason: "human_requested" | "consent_refused" | "verification_failed" | "unresolved" | "passcode_expired" | "card_block_failed" | "fraud_review" | "dispute" | "stop_calling";
         /**
          * EscalationStatus
          * @enum {string}
@@ -772,6 +774,8 @@ export interface components {
             promiseStatusLabel: string;
             /** Isverifiedforloan */
             isVerifiedForLoan: boolean;
+            /** Notverifiedwarning */
+            notVerifiedWarning?: string | null;
         };
         /** OutboxMessageOut */
         OutboxMessageOut: {
@@ -824,6 +828,8 @@ export interface components {
              * Format: date
              */
             promisedFor: string;
+            /** Ispartial */
+            isPartial: boolean;
         };
         /** RunRefusal */
         RunRefusal: {

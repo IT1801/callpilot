@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -13,6 +14,7 @@ from callpilot.consent.script import (
     OUTBOUND_GREETING,
 )
 from callpilot.conversation import lines, outbound_lines
+from callpilot.conversation.call_purpose import asks_why_we_are_calling
 from callpilot.conversation.card_block import CardBlockRequest, spoken_reference
 from callpilot.conversation.confirmation import (
     Confirmation,
@@ -21,10 +23,11 @@ from callpilot.conversation.confirmation import (
     classify_confirmation,
     classify_promise_confirmation,
 )
+from callpilot.conversation.contact_requests import asks_for_a_callback, explicit_contact_request
 from callpilot.conversation.every_card_confirmation import is_clear_yes_to_every_card
 from callpilot.conversation.masking import contains_spoken_number_run
 from callpilot.conversation.models import CallDirection
-from callpilot.conversation.outbound import OutboundCall
+from callpilot.conversation.outbound import ContactRequestKind, OutboundCall
 from callpilot.conversation.outbound_prompts import outbound_system_prompt_for
 from callpilot.conversation.outbound_tools import outbound_tools_for
 from callpilot.conversation.promise import OverdueFacts, PromiseDraft, PromiseRequest
@@ -55,6 +58,17 @@ STATES_THAT_TALK_TO_THE_LLM = frozenset(
     }
 )
 MAX_RIGHT_PARTY_TURNS = 2
+STATES_AFTER_THE_RIGHT_PARTY_CHECK = frozenset(
+    {
+        CallState.COLLECTING_VERIFICATION,
+        CallState.AWAITING_PASSCODE,
+        CallState.T2_VERIFIED,
+        CallState.CONFIRMING_PROMISE,
+    }
+)
+STATES_BEFORE_THE_LOAN_MAY_BE_MENTIONED = frozenset(
+    {CallState.RIGHT_PARTY_CHECK, CallState.COLLECTING_VERIFICATION, CallState.AWAITING_PASSCODE}
+)
 
 
 def _inbound_prompt(session: "CallSession") -> str:
@@ -67,11 +81,13 @@ def _inbound_tools(session: "CallSession") -> tuple[ToolSpec, ...]:
 
 def _outbound_prompt(session: "CallSession") -> str:
     first_name = session.outbound.first_name if session.outbound else "the caller"
-    return outbound_system_prompt_for(session.state, first_name, session.promise)
+    return outbound_system_prompt_for(
+        session.state, first_name, session.promise, session.contact_request is not None
+    )
 
 
 def _outbound_tools(session: "CallSession") -> tuple[ToolSpec, ...]:
-    return outbound_tools_for(session.state)
+    return outbound_tools_for(session.state, session.contact_request is not None)
 
 
 SYSTEM_PROMPT_FOR_FLOW = {
@@ -79,6 +95,10 @@ SYSTEM_PROMPT_FOR_FLOW = {
     CallDirection.OUTBOUND: _outbound_prompt,
 }
 TOOLS_FOR_FLOW = {CallDirection.INBOUND: _inbound_tools, CallDirection.OUTBOUND: _outbound_tools}
+
+
+def _says_now(text: str) -> bool:
+    return re.search(r"\bnow\b", text, re.IGNORECASE) is not None
 
 
 @dataclass(frozen=True)
@@ -136,6 +156,11 @@ class CallSession:
     outbound: OutboundCall | None = None
     promise: PromiseRequest | None = None
     right_party_turns: int = 0
+    right_party_reasked: bool = False
+    last_caller_text: str = ""
+    contact_request: ContactRequestKind | None = None
+    heard_contact_request: ContactRequestKind | None = None
+    callback_requested: bool = False
 
     @property
     def is_outbound(self) -> bool:
@@ -177,14 +202,21 @@ class CallSession:
     def handle_utterance(self, text: str) -> Reply:
         self.refused_tool_calls_this_turn = 0
         self.utterances_heard += 1
+        self.last_caller_text = text
         if self.state is CallState.CONSENT:
             return self._handle_consent_answer(text)
+        if self.is_outbound:
+            reply = self._handle_contact_request_or_offer_answer(text)
+            if reply is not None:
+                return reply
         if self.state is CallState.CONFIRMING_CARD_BLOCK:
             return self._handle_block_confirmation(text)
         if self.state is CallState.CONFIRMING_PROMISE:
             return self._handle_promise_confirmation(text)
         if self.state is CallState.RIGHT_PARTY_CHECK and self._has_used_up_right_party_turns():
             return RunCodeAction(Action.ANSWER_RIGHT_PARTY)
+        if self._is_asking_why_before_the_passcode(text):
+            return SpeakExact(outbound_lines.share_once_confirmed(self.outbound.first_name))
         if self.is_answering_resend_offer:
             return self._handle_resend_answer(text)
         if self.state is CallState.AWAITING_PASSCODE and contains_spoken_number_run(text):
@@ -346,6 +378,49 @@ class CallSession:
             return Confirmation.YES
         return Confirmation.NO if answer is Confirmation.NO else Confirmation.UNCLEAR
 
+    @property
+    def is_answering_contact_offer(self) -> bool:
+        return (
+            self.contact_request is not None
+            and self.person_offered_on_utterance == self.utterances_heard - 1
+        )
+
+    @property
+    def contact_escalation_reason(self) -> EscalationReason:
+        return EscalationReason(self.contact_request.value)
+
+    def note_contact_request(self, kind: ContactRequestKind) -> None:
+        if self.contact_request is None:
+            self.contact_request = kind
+            self.escalation_reason = EscalationReason(kind.value)
+        self.note_person_offered()
+
+    def request_callback(self) -> None:
+        self.callback_requested = True
+        self.mark_awaiting_human(self.contact_escalation_reason)
+
+    def _handle_contact_request_or_offer_answer(self, text: str) -> Reply | None:
+        """A new dispute or stop request is recorded first, even in the turn that answers the offer."""
+        if self.state in STATES_AFTER_THE_RIGHT_PARTY_CHECK:
+            self.heard_contact_request = explicit_contact_request(text)
+            if self.heard_contact_request is not None:
+                return RunCodeAction(Action.RECORD_CONTACT_REQUEST)
+        if self.is_answering_contact_offer:
+            return self._handle_contact_offer_answer(text)
+        return None
+
+    def _handle_contact_offer_answer(self, text: str) -> Reply | None:
+        answer = classify_confirmation(text)
+        if asks_for_a_callback(text) or answer is Confirmation.NO:
+            return RunCodeAction(Action.LEAVE_CALLBACK)
+        if answer is Confirmation.YES or asks_for_a_person_outright(text) or _says_now(text):
+            return RunCodeAction(Action.REQUEST_HUMAN)
+        return None
+
+    def _is_asking_why_before_the_passcode(self, text: str) -> bool:
+        is_before_passcode = self.state in STATES_BEFORE_THE_LOAN_MAY_BE_MENTIONED
+        return self.is_outbound and is_before_passcode and asks_why_we_are_calling(text)
+
     def _has_used_up_right_party_turns(self) -> bool:
         self.right_party_turns += 1
         return self.right_party_turns > MAX_RIGHT_PARTY_TURNS
@@ -363,7 +438,16 @@ class CallSession:
             return SpeakExact(
                 outbound_lines.promise_read_back_again(draft.amount_rupees, draft.promised_for)
             )
+        if promise.readback_refusals == 0:
+            return self._ask_for_the_promise_again()
         return RunCodeAction(Action.DECLINE_TO_PROMISE)
+
+    def _ask_for_the_promise_again(self) -> SpeakExact:
+        """A no (or a second unclear answer) at the read-back: nothing recorded, ask once more."""
+        self.promise.readback_refusals += 1
+        self.promise.draft = None
+        self.mark_promise_declined()
+        return SpeakExact(outbound_lines.READBACK_REFUSED_ASK_AGAIN)
 
     def _handle_fraud_review_answer(self, text: str) -> Reply | None:
         answer = classify_confirmation(text)

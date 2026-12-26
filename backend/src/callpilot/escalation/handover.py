@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass
 from callpilot.banking.models import CardBlockReason
 from callpilot.escalation.models import EscalationReason
 
+NOT_VERIFIED_WARNING = "Not verified: don't discuss the loan"
 CARD_BLOCKED_LABEL = "Card blocked"
 CARD_NOT_BLOCKED_LABEL = "Card not blocked"
 
@@ -39,6 +40,10 @@ class OutboundHandover:
     promise_status_label: str
     is_verified_for_loan: bool
 
+    @property
+    def not_verified_warning(self) -> str | None:
+        return None if self.is_verified_for_loan else NOT_VERIFIED_WARNING
+
 
 @dataclass(frozen=True)
 class HandoverContext:
@@ -66,7 +71,7 @@ def stored_handover(context: HandoverContext) -> dict:
         "agent_actions": list(context.agent_actions),
         "last_turns": [asdict(turn) for turn in context.last_turns],
         "card_block": _stored_card_block(context.card_block),
-        "outbound": None if context.outbound is None else asdict(context.outbound),
+        "outbound": _stored_outbound(context.outbound),
     }
 
 
@@ -74,3 +79,9 @@ def _stored_card_block(card_block: CardBlockHandover | None) -> dict | None:
     if card_block is None:
         return None
     return {"intent": card_block.intent.value, "status_label": card_block.status_label}
+
+
+def _stored_outbound(outbound: OutboundHandover | None) -> dict | None:
+    if outbound is None:
+        return None
+    return {**asdict(outbound), "not_verified_warning": outbound.not_verified_warning}

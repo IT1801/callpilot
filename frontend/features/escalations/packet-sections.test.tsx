@@ -1,7 +1,16 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { anEscalationDetail } from "./escalation-fixtures";
-import { AgentActions, AiSummary, CardBlockSection, LastTurns, PacketSection, VerificationTimeline } from "./packet-sections";
+import type { OutboundHandover } from "@/lib/api-schemas";
+import {
+  AgentActions,
+  AiSummary,
+  CardBlockSection,
+  LastTurns,
+  OutboundReminderSection,
+  PacketSection,
+  VerificationTimeline,
+} from "./packet-sections";
 
 const summary = anEscalationDetail().handoverSummary;
 
@@ -177,5 +186,57 @@ describe("passcode entries in the verification timeline", () => {
     const items = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
     expect(items.map((text) => text.match(/Sent|Expired|Passed/)?.[0].toLowerCase())).toEqual(["sent", "expired", "sent", "passed"]);
     items.forEach((text) => expect(text).toContain("One-time passcode"));
+  });
+});
+
+const WARNING = "Not verified: don't discuss the loan";
+
+function anOutbound(overrides: Partial<OutboundHandover> = {}): OutboundHandover {
+  return {
+    campaignName: "December reminders",
+    overdueAmountLabel: "₹36,900",
+    promiseStatusLabel: "No promise yet",
+    isVerifiedForLoan: true,
+    notVerifiedWarning: null,
+    ...overrides,
+  };
+}
+
+describe("outbound reminder section", () => {
+  it("shows the campaign, the overdue amount and the promise status", () => {
+    render(<OutboundReminderSection outbound={anOutbound({ promiseStatusLabel: "Promised ₹5,000 by 31 Dec 2026" })} />);
+
+    expect(screen.getByRole("heading", { name: "Outbound reminder" })).toBeInTheDocument();
+    expect(screen.getByText("Campaign").nextElementSibling).toHaveTextContent("December reminders");
+    expect(screen.getByText("Overdue").nextElementSibling).toHaveTextContent("₹36,900");
+    expect(screen.getByText("Promise").nextElementSibling).toHaveTextContent("Promised ₹5,000 by 31 Dec 2026");
+  });
+
+  it("shows no warning when the borrower is verified for the loan", () => {
+    render(<OutboundReminderSection outbound={anOutbound({ isVerifiedForLoan: true })} />);
+
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+  });
+
+  it("warns not to discuss the loan, with an icon and text, when the borrower is not verified", () => {
+    render(<OutboundReminderSection outbound={anOutbound({ isVerifiedForLoan: false })} />);
+
+    const warning = screen.getByText(WARNING);
+    expect(warning).toBeVisible();
+    expect(warning.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("still shows the campaign and amount beside the warning", () => {
+    render(<OutboundReminderSection outbound={anOutbound({ isVerifiedForLoan: false })} />);
+
+    expect(screen.getByText("December reminders")).toBeInTheDocument();
+    expect(screen.getByText("₹36,900")).toBeInTheDocument();
+  });
+
+  it("shows the backend's own warning text when it sends one", () => {
+    render(<OutboundReminderSection outbound={anOutbound({ isVerifiedForLoan: false, notVerifiedWarning: "Not verified: keep the loan private" })} />);
+
+    expect(screen.getByText("Not verified: keep the loan private")).toBeInTheDocument();
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
   });
 });

@@ -118,4 +118,69 @@ describe("BorrowerTable", () => {
       expect(container).not.toHaveTextContent(secret);
     }
   });
+
+  it("shows 'Calling…' in the row of the borrower being called, and 'Not called yet' in the others", () => {
+    render(
+      <BorrowerTable
+        borrowers={[
+          aBorrower({ row: 2, name: "Aarav Mehta", isBeingCalled: true }),
+          aBorrower({ row: 3, name: "Diya Kapoor" }),
+        ]}
+      />,
+    );
+
+    expect(within(rowOf("Aarav Mehta")).getByText("Calling…")).toBeInTheDocument();
+    expect(within(rowOf("Diya Kapoor")).getByText("Not called yet")).toBeInTheDocument();
+    expect(within(rowOf("Diya Kapoor")).queryByText("Calling…")).not.toBeInTheDocument();
+  });
+
+  it("keeps the earlier outcome in the row of a borrower who is being called again", () => {
+    render(
+      <BorrowerTable borrowers={[aBorrower({ name: "Aarav Mehta", isBeingCalled: true, lastOutcome: "no_answer" })]} />,
+    );
+
+    const row = within(rowOf("Aarav Mehta"));
+    expect(row.getByText("No answer")).toBeInTheDocument();
+    expect(row.queryByText("Calling…")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["not_available", "Not available"],
+    ["wrong_number", "Wrong number"],
+    ["consent_refused", "Consent refused"],
+    ["verification_failed", "Verification failed"],
+    ["handed_to_person", "Handed to a person"],
+  ])("shows the outcome detail %s as '%s' beside the Connected outcome", (detail, label) => {
+    render(<BorrowerTable borrowers={[aBorrower({ name: "Aarav Mehta", lastOutcome: "connected", lastDetail: detail })]} />);
+
+    const row = within(rowOf("Aarav Mehta"));
+    expect(row.getByText("Connected")).toBeInTheDocument();
+    expect(row.getByText(label)).toBeInTheDocument();
+  });
+
+  it("shows an opted-out borrower's outcome as 'Opted out'", () => {
+    render(<BorrowerTable borrowers={[aBorrower({ name: "Sana Qureshi", lastOutcome: "opted_out" })]} />);
+
+    expect(within(rowOf("Sana Qureshi")).getByText("Opted out")).toBeInTheDocument();
+  });
+
+  it.each(["Skipped: on hold (dispute)", "Skipped: on hold (stop calling)"])(
+    "shows the hold skip reason '%s' in the borrower's row",
+    (skipReason) => {
+      render(<BorrowerTable borrowers={[aBorrower({ name: "Sana Qureshi", skipReason })]} />);
+
+      expect(within(rowOf("Sana Qureshi")).getByText(skipReason)).toBeInTheDocument();
+    },
+  );
+
+  it("offers no control to lift a hold, even on a held borrower", () => {
+    render(
+      <BorrowerTable
+        borrowers={[aBorrower({ name: "Sana Qureshi", lastOutcome: "opted_out", skipReason: "Skipped: on hold (dispute)" })]}
+      />,
+    );
+
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByRole("link", { name: /lift|release|remove|hold/i })).not.toBeInTheDocument();
+  });
 });

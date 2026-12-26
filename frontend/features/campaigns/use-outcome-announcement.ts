@@ -7,7 +7,8 @@ import { detailLabel, outcomeLabel } from "./outcome-labels";
 
 function describeOutcome(borrower: BorrowerRow): string | null {
   if (borrower.promise) {
-    return `Promise to pay ${formatRupees(borrower.promise.amountRupees)} · ${formatIstDate(borrower.promise.promisedFor)}`;
+    const partial = borrower.promise.isPartial ? " · Partial" : "";
+    return `Promise to pay ${formatRupees(borrower.promise.amountRupees)} · ${formatIstDate(borrower.promise.promisedFor)}${partial}`;
   }
   if (borrower.skipReason) return borrower.skipReason;
   if (!borrower.lastOutcome) return null;

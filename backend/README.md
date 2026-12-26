@@ -15,7 +15,7 @@ uv run uvicorn callpilot.app:create_app --factory --port 8000   # or: uv run pyt
 - OpenAPI schema: `http://localhost:8000/openapi.json` (docs UI at `/docs`).
 - Seeded supervisors (password from `CALLPILOT_SEED_PASSWORD`): `priya.nair@novabank.example`,
   `meera.iyer@novabank.example`.
-- Seeded "Calling as" customers: six fictional Nova Bank customers (the sixth, Vikram Sethi, has an active loan and no cards or transactions) (`GET /api/demo/customers`).
+- Seeded "Calling as" customers: nine fictional Nova Bank customers (Vikram Sethi, Neha Joshi, Arjun Rao and Sana Qureshi each have an active loan and no cards or transactions, so each ring scenario can use its own borrower) (`GET /api/demo/customers`).
 - `CALLPILOT_PROVIDERS=real` needs `SARVAM_API_KEY`.
 - The seeded customers have a date of birth, balance, transactions and EMI (see
   `src/callpilot/banking/seed.py`). Seeding only runs on an empty database, so after pulling a schema
@@ -51,7 +51,7 @@ call. The agent asks for recording consent and "May I speak with {first name}?",
 4 digits, sends a passcode, and only after the keypad passcode passes does it say what is overdue. It then asks for an
 amount and date, reads them back, and records the promise only after code hears a plain "yes".
 
-Sample files: `samples/borrowers-sample.csv` (Aarav, Diya, and Karan in `Asia/Dubai`) and `samples/borrowers-with-errors.csv` (one row for each row-level error). **A new customer was seeded, so delete `backend/callpilot.db` once more.** Columns: `customer_id`,
+Sample files: `samples/borrowers-sample.csv` (Aarav, Diya, and Karan in `Asia/Dubai`) and `samples/borrowers-with-errors.csv` (one row for each row-level error). **New customers were seeded, so delete `backend/callpilot.db` once more.** Columns: `customer_id`,
 `loan_id`, `overdue_amount`, `overdue_since`, optional `timezone`. A borrower outside 08:00 to 19:00 in their own time is
 skipped and the row says "Skipped: outside calling hours".
 
@@ -65,6 +65,67 @@ Play it in fake mode (`CALLPILOT_PROVIDERS=fake`):
    messages: `yes`, `it's me`, `12 April 1988 and 4821`. Read the passcode from `GET /api/dev/outbox?customerId=cust-aarav`
    and send it as a `dtmf` message. Then say `5000 by 2027-01-10` (any date from today to 14 days ahead) and `yes`.
 5. `GET /api/campaigns/{id}` shows the borrower row as `promise_to_pay` with the amount and date.
+
+**Who answered (Slice 4).** After consent the agent asks "May I speak with {first name}?". "It's me" goes on to date of
+birth and digits. "Not available" and a third party ("I'm his wife") hear "Thank you, we'll try another time." and the call
+ends: no purpose, no message, no callback (outcome Connected, detail `not_available`). A wrong number hears an apology, the
+call ends, and the borrower is never dialled again in that campaign (detail `wrong_number`; the row gets the final state at
+once). An unclear answer is asked once more, and a second unclear answer is Not available. "Why are you calling?" before the
+passcode gets the fixed line "I can share that once I've confirmed I'm speaking with {first name}." (a narrow phrase list in
+code, plus the `ask_call_purpose` tool). Outcome details: `not_available`, `wrong_number`, `consent_refused`,
+`verification_failed` (a wrong date of birth or digits, or a wrong passcode; the agent never says which), `no_promise`,
+`handed_to_person`, `borrower_hung_up`. Outbound escalations are not urgent and use the existing inbox; the handover packet
+(`handoverSummary.outbound`) has `campaignName`, `overdueAmountLabel`, `promiseStatusLabel`, `isVerifiedForLoan` and
+`notVerifiedWarning` ("Not verified: don't discuss the loan" below T2, else null). The packet is for the supervisor only: the
+summary writer never receives it.
+
+**Promise rules (Slice 5).** A promise needs a date from today up to 14 days ahead (IST, the app clock, so the demo clock
+offset applies) and a whole-rupee amount from 1 up to the overdue amount; less than the full overdue amount is stored with
+`isPartial: true` (campaign row `promise.isPartial`; the handover `promiseStatusLabel` ends with " (partial)"). The model
+extracts the amount and date with `propose_promise`; code validates them. A date the caller named in their own words
+("next Friday", "the 10th", "tomorrow", "10 January", "in 3 days") is resolved by code from what they said and wins over the
+model's date (a weekday means its next occurrence, 1 to 7 days ahead; two different dates in one answer fall back to the
+model). Fixed lines, in order of use:
+
+- Date outside the window: "I can only take a promise for a date up to {latest date}. On which date, from today up to then,
+  will you pay?"
+- Amount above overdue: "The overdue amount is {amount}, so I can't take a promise for more than that. How much will you
+  pay?"
+- Both limits broken at once (counts as the single re-ask): "I can only take a promise for a date up to {latest date}, and
+  the overdue amount is {amount}, so I can't take more than that. How much will you pay, and on what date?"
+- Unreadable amount or date: "Sorry, I didn't get that. How much will you pay, and on what date?"
+- A second answer still outside the limits: "I'm sorry, I couldn't take a promise with those details. Would you like me to
+  connect you to a person?" (nothing recorded, Connected + `no_promise`). `decline_to_promise(cannot_commit)` says the same;
+  `decline_to_promise(bad_time)` says "I'm sorry for the trouble. We'll try another time. Goodbye." and ends the call.
+- Read-back: "Just to confirm: you will pay {amount} on {date}. Is that right? Please say yes or no." A no (or a second
+  unclear answer) records nothing and says "No problem. How much will you pay, and on what date?" once; a second no gives the
+  No-promise line. An unclear answer is read back once: "Sorry, I didn't catch that. ...". Yes is read by code
+  ("yes", "that's right", "correct", "haan", "haan ji", "ji haan").
+- Recorded: "Thank you. I've noted that you will pay {amount} on {date}. Goodbye."
+
+Only one promise can be recorded per call. On outbound calls a free reply from the model is held one sentence at a time and
+replaced by "I'm sorry, I can't help with that on this call. Would you like me to connect you to a person?" if it contains
+threatening or shaming words (legal action, police, defaulter, seize, family, employer and similar); the original is never
+spoken.
+
+**Dispute and stop calling (Slice 6).** After the right-party check (verification, passcode and T2 states too), the
+`record_contact_request(kind: dispute | stop_calling)` tool and a narrow, negation-aware phrase list in code ("I dispute",
+"stop calling", "don't call me again", "remove my number", "never call me", "no more calls") catch the request; "I can't pay
+right now" is neither, and "don't stop calling" or "I'm not disputing" do not match. The agent says, in one reply:
+
+- dispute: "I've noted your dispute. A person will review it."
+- stop calling: "I've noted that. You won't receive more reminder calls."
+- then, for both: "Would you like me to connect you to a person now, or would you prefer a callback?"
+
+The borrower gets a permanent `ContactHold` (reason `dispute` or `stop_calling`, the first one stays), the borrower's row in
+this campaign becomes final (`opted_out`) and the attempt outcome is `opted_out` (no detail). Every other campaign, a run in
+progress and campaigns created later skip the borrower with "Skipped: on hold (dispute)" or "Skipped: on hold (stop calling)".
+Every request writes a `contact_hold.placed` audit event (`customer_id`, `campaign_id`, `reason`, `tier`) with the IST time.
+A non-urgent escalation with the reason `dispute` or `stop_calling` is always created (even if the borrower hangs up). Yes (or
+"now", or asking for a person): the Phase 1 handover. No, "callback" or "later": "Okay. I'll arrange for a person to call you
+back." and then "Thank you for your time. Goodbye." and the escalation is `callback_needed` (`CallbackCause.CALLBACK_REQUESTED`).
+With no supervisor free the existing callback path applies. Nothing before T2 mentions the loan, and after a request the model
+no longer sees the overdue amount.
 
 **Contact rules (the product enforces them, not the script).** All times are the app clock (shifted by
 `CALLPILOT_DEMO_CLOCK_OFFSET` when set). Before every dial the run engine checks, in this order: a final outcome in this
@@ -100,8 +161,7 @@ nobody has answered is cancelled and recorded as "No answer" (it still counts as
   would still have to pass date of birth, digits and the passcode before hearing anything about the loan, but the passcode is
   readable from the dev outbox. Do not expose these on a shared or deployed instance.
 - Nothing about the loan is spoken, sent to the model, recorded or logged before the passcode passes.
-- Not built yet: richer right-party answers
-  (Slice 4), re-asking out-of-range promises (Slice 5), and dispute and stop calling (Slice 6).
+- Not built yet: lifting a hold (Phase 4). No route or code path lifts or edits a `ContactHold`.
 
 ## Checks
 

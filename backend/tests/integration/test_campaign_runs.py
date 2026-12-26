@@ -20,6 +20,7 @@ from callpilot.collections.run import (
     Started,
 )
 from callpilot.conversation.outbound import AttemptOutcome
+from callpilot.voice.fake_brain import demo_reply
 from tests.card_support import audit_events
 from tests.collections_support import (
     AARAV,
@@ -30,6 +31,7 @@ from tests.collections_support import (
     borrowers,
     campaign_status,
     create_campaign,
+    reminder_call,
     settled_attempts,
     start_run,
     wait_for_run_to_end,
@@ -130,6 +132,42 @@ def test_the_campaign_shows_running_while_a_call_rings_and_ready_after_the_run(d
 
     assert campaign_status(demo, campaign_id) == CampaignStatus.READY.value
     phone.close()
+
+
+# --- the borrower row says when someone is being called ---
+
+
+def rows_being_called(demo, campaign_id: str) -> list[bool]:
+    detail = demo.client.get(f"/api/campaigns/{campaign_id}").json()
+    return [row["isBeingCalled"] for row in detail["borrowers"]]
+
+
+def test_a_borrower_is_being_called_while_the_softphone_rings_and_not_after_it_is_declined(demo):
+    campaign_id = create_campaign(demo, AARAV_ROW, DIYA_ROW)
+    phone = FakeSoftphone(demo, AARAV).open()
+    assert rows_being_called(demo, campaign_id) == [False, False]
+
+    start_run(demo, campaign_id)
+    ring = phone.wait_for_ring()
+    assert rows_being_called(demo, campaign_id) == [True, False]
+    phone.decline(ring)
+    wait_for_run_to_end(demo, campaign_id)
+
+    assert rows_being_called(demo, campaign_id) == [False, False]
+    phone.close()
+
+
+def test_a_borrower_is_still_being_called_during_the_live_call_and_not_once_it_ends(
+    make_shared_loop_app,
+):
+    demo = make_shared_loop_app(llm_brain=demo_reply)
+    with reminder_call(demo) as reminder:
+        reminder.agree_to_recording()
+        assert rows_being_called(demo, reminder.campaign_id) == [True]
+        reminder.say("she's out right now")
+        reminder.wait_for_the_server_to_hang_up()
+
+    assert rows_being_called(demo, reminder.campaign_id) == [False]
 
 
 # --- one run at a time ---

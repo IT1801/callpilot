@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from callpilot.clock import Clock, as_utc
-from callpilot.conversation import lines
+from callpilot.conversation import lines, outbound_lines
 from callpilot.conversation.call_actions import SpeakLine
 from callpilot.conversation.card_block_flow import offer_card_to_block
 from callpilot.conversation.promise_flow import begin_promise
@@ -56,6 +56,9 @@ def handle_keypad_entry(
     services.records.passcode_result(outcome, session.passcode_send_number, False)
     session.mark_passcode_passed(caller)
     services.records.tier_reached(Tier.T2)
+    if session.is_outbound and session.contact_request is not None:
+        session.note_person_offered()
+        return SpeakExact(outbound_lines.PERSON_NOW_OR_CALLBACK)
     if session.is_outbound:
         return begin_promise(environment, session)
     return SpeakExact(offer_card_to_block(environment, session))

@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from callpilot.conversation.promise import (
     AmountInvalid,
     AmountTooHigh,
+    DateAndAmountOutOfRange,
     DateOutOfWindow,
     PromiseCheck,
     PromiseOk,
@@ -18,9 +19,13 @@ def check_promise(
     if amount_rupees < 1:
         return AmountInvalid()
     latest = today + timedelta(days=PROMISE_WINDOW_DAYS)
-    if not today <= promised_for <= latest:
-        return DateOutOfWindow(latest)
     overdue_rupees = overdue_paise // PAISE_PER_RUPEE
-    if amount_rupees > overdue_rupees:
+    is_date_out = not today <= promised_for <= latest
+    is_amount_high = amount_rupees > overdue_rupees
+    if is_date_out and is_amount_high:
+        return DateAndAmountOutOfRange(latest, overdue_rupees)
+    if is_date_out:
+        return DateOutOfWindow(latest)
+    if is_amount_high:
         return AmountTooHigh(overdue_rupees)
     return PromiseOk(is_partial=amount_rupees * PAISE_PER_RUPEE < overdue_paise)

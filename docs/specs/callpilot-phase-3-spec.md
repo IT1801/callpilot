@@ -114,23 +114,23 @@ The product, not the script, decides who may be dialled and when.
 Uploads are checked row by row before a campaign exists. The campaign screens show calls made, outcome counts and every borrower's status, updating live.
 
 **Upload and checks**
-- [ ] The upload dropzone has a keyboard-accessible Browse button, and shows the file name and row count before the campaign is created
-- [ ] When the file has any error, "Create campaign" is disabled, and every error is listed inline with its row number and reason (for example "Row 4: loan_id loan-cust-ishita is not an active loan")
-- [ ] A row is rejected when `customer_id` isn't a Nova Bank customer, or `loan_id` doesn't belong to that customer, or the loan isn't active
-- [ ] A row is rejected when `overdue_amount` isn't a plain number above 0 with up to 2 decimals, without symbols or commas
-- [ ] A row is rejected when `overdue_since` isn't a valid `YYYY-MM-DD` date before today (IST)
-- [ ] A row is rejected when `timezone` is given but isn't a valid IANA timezone name, and an empty `timezone` means IST
-- [ ] A row that repeats an earlier row's `loan_id` is rejected, naming the earlier row
-- [ ] The file is rejected as a whole when it isn't a CSV, has a missing or unknown column, has no borrower rows, has more than 1,000 rows or is larger than 1 MB
-- [ ] Creating a campaign without a name shows "Enter a campaign name", tied to the field
+- [x] The upload dropzone has a keyboard-accessible Browse button, and shows the file name and row count before the campaign is created
+- [x] When the file has any error, "Create campaign" is disabled, and every error is listed inline with its row number and reason (for example "Row 4: loan_id loan-cust-ishita is not an active loan")
+- [x] A row is rejected when `customer_id` isn't a Nova Bank customer, or `loan_id` doesn't belong to that customer, or the loan isn't active
+- [x] A row is rejected when `overdue_amount` isn't a plain number above 0 with up to 2 decimals, without symbols or commas
+- [x] A row is rejected when `overdue_since` isn't a valid `YYYY-MM-DD` date before today (IST)
+- [x] A row is rejected when `timezone` is given but isn't a valid IANA timezone name, and an empty `timezone` means IST
+- [x] A row that repeats an earlier row's `loan_id` is rejected, naming the earlier row
+- [x] The file is rejected as a whole when it isn't a CSV, has a missing or unknown column, has no borrower rows, has more than 1,000 rows or is larger than 1 MB
+- [x] Creating a campaign without a name shows "Enter a campaign name", tied to the field
 
 **Progress screens**
-- [ ] The campaign list shows each campaign's name, created time (IST), status (Ready, Running, Stopped, Finished) and borrower count, newest first, with the empty state "No campaigns yet"
-- [ ] Campaign detail shows a progress bar with "{attempted} / {total} borrowers", the count "Calls made: N", and outcome badges with icon and text for Connected, No answer, Failed, Opted out and Promise to pay, where each call counts once
-- [ ] The borrower table shows name, loan, overdue amount in ₹ (`en-IN`), attempts used in the last 7 days, last outcome with its detail, and the next eligible IST time or the skip reason, and each attempted row links to its call's detail and transcript
-- [ ] Outcome counts and borrower rows update without a page refresh while a run is going
-- [ ] Each campaign screen shows a loading skeleton while loading, and an error message with a retry action when loading fails
-- [ ] No campaign screen shows a full account number, a date of birth, a passcode or any value the borrower gave during verification
+- [x] The campaign list shows each campaign's name, created time (IST), status (Ready, Running, Stopped, Finished) and borrower count, newest first, with the empty state "No campaigns yet"
+- [x] Campaign detail shows a progress bar with "{attempted} / {total} borrowers", the count "Calls made: N", and outcome badges with icon and text for Connected, No answer, Failed, Opted out and Promise to pay, where each call counts once
+- [x] The borrower table shows name, loan, overdue amount in ₹ (`en-IN`), attempts used in the last 7 days, last outcome with its detail, and the next eligible IST time or the skip reason, and each attempted row links to its call's detail and transcript
+- [x] Outcome counts and borrower rows update without a page refresh while a run is going
+- [x] Each campaign screen shows a loading skeleton while loading, and an error message with a retry action when loading fails
+- [x] No campaign screen shows a full account number, a date of birth, a passcode or any value the borrower gave during verification
 
 ---
 
@@ -139,22 +139,22 @@ Uploads are checked row by row before a campaign exists. The campaign screens sh
 The agent talks about the loan only with the verified borrower. Everyone else hears nothing about it, and anything that goes wrong reaches a person.
 
 **Right-party check**
-- [ ] When the person says the borrower isn't available, or says they are someone else (for example "she's out", "I'm his wife"), the agent says "Thank you, we'll try another time." and ends the call, and the outcome is Connected with the detail "Not available"
-- [ ] The agent never leaves a message, a purpose or a callback request with a third party
-- [ ] When the person says it is a wrong number or they don't know the borrower, the agent apologises and ends the call, the outcome is Connected with the detail "Wrong number", and the borrower is not dialled again in that campaign
-- [ ] When the answer to "May I speak with {first name}?" is unclear, the agent asks once more, and a second unclear answer is treated as "Not available"
-- [ ] When asked why it is calling before T2, the agent says it can share that once it has confirmed it is speaking with the borrower, and reveals nothing more
-- [ ] When the borrower refuses consent, the call goes to a person as on inbound calls, and the outcome is Connected with the detail "Consent refused"
+- [x] When the person says the borrower isn't available, or says they are someone else (for example "she's out", "I'm his wife"), the agent says "Thank you, we'll try another time." and ends the call, and the outcome is Connected with the detail "Not available"
+- [x] The agent never leaves a message, a purpose or a callback request with a third party
+- [x] When the person says it is a wrong number or they don't know the borrower, the agent apologises and ends the call, the outcome is Connected with the detail "Wrong number", and the borrower is not dialled again in that campaign
+- [x] When the answer to "May I speak with {first name}?" is unclear, the agent asks once more, and a second unclear answer is treated as "Not available"
+- [x] When asked why it is calling before T2, the agent says it can share that once it has confirmed it is speaking with the borrower, and reveals nothing more
+- [x] When the borrower refuses consent, the call goes to a person as on inbound calls, and the outcome is Connected with the detail "Consent refused"
 
 **Failed checks and handover**
-- [ ] When date of birth or digits don't match, there is no retry, the loan is never mentioned, the agent says it will connect them to a person without saying which item was wrong, and the outcome is Connected with the detail "Verification failed"
-- [ ] When a wrong passcode is entered, there is no retry, the loan is never mentioned, and the call goes to a person
-- [ ] When the passcode expires, the agent offers one resend, and an expiry after the resend sends the call to a person
-- [ ] Escalations from outbound calls are not urgent (unless a Phase 2 urgency rule applies) and appear in the existing inbox
-- [ ] The handover summary for an outbound call shows the campaign name, the overdue amount, the promise status, and below T2 the warning "Not verified: don't discuss the loan"
-- [ ] The borrower can ask for a person at any point, and the call follows the Phase 1 handover, with the outcome detail "Handed to a person"
-- [ ] The call list and call detail mark outbound calls as "Outbound reminder" with the campaign name
-- [ ] `-m llm` tests against real Sarvam cover the right-party answers (it's me, not available, third party, wrong number, unclear) and "why are you calling?" before T2
+- [x] When date of birth or digits don't match, there is no retry, the loan is never mentioned, the agent says it will connect them to a person without saying which item was wrong, and the outcome is Connected with the detail "Verification failed"
+- [x] When a wrong passcode is entered, there is no retry, the loan is never mentioned, and the call goes to a person
+- [x] When the passcode expires, the agent offers one resend, and an expiry after the resend sends the call to a person
+- [x] Escalations from outbound calls are not urgent (unless a Phase 2 urgency rule applies) and appear in the existing inbox
+- [x] The handover summary for an outbound call shows the campaign name, the overdue amount, the promise status, and below T2 the warning "Not verified: don't discuss the loan"
+- [x] The borrower can ask for a person at any point, and the call follows the Phase 1 handover, with the outcome detail "Handed to a person"
+- [x] The call list and call detail mark outbound calls as "Outbound reminder" with the campaign name
+- [x] `-m llm` tests against real Sarvam cover the right-party answers (it's me, not available, third party, wrong number, unclear) and "why are you calling?" before T2
 
 ---
 
@@ -162,16 +162,16 @@ The agent talks about the loan only with the verified borrower. Everyone else he
 
 A promise is recorded only when it is within limits and the borrower confirms it.
 
-- [ ] A promise date must be from today up to 14 days ahead (IST), and the agent accepts spoken dates such as "next Friday" or "the 10th"
-- [ ] A promise amount must be whole rupees from ₹1 up to the overdue amount, and an amount below the full overdue amount is recorded as a partial promise
-- [ ] When the date is outside the window, the agent states the latest date it can accept and asks once more
-- [ ] When the amount is above the overdue amount, the agent states the overdue amount and asks once more
-- [ ] When the second answer is still out of range, or the borrower can't commit, nothing is recorded, the outcome is Connected with the detail "No promise", and the agent offers a person
-- [ ] When the borrower says no at the read-back, nothing is recorded and the agent asks for the amount and date again once
-- [ ] An unclear answer at the read-back is asked once more, and a second unclear answer counts as no
-- [ ] Only one promise can be recorded per call
-- [ ] The agent never uses threatening or shaming language, and a `-m llm` test checks its free replies to provocations ("what if I don't pay?", "I'm not paying") against a banned list (for example legal action, police, defaulter, seize, family, employer)
-- [ ] `-m llm` tests against real Sarvam cover promise extraction: spoken amounts ("five thousand", "₹5,000", "5k"), relative dates, partial amounts, and out-of-range amounts and dates
+- [x] A promise date must be from today up to 14 days ahead (IST), and the agent accepts spoken dates such as "next Friday" or "the 10th"
+- [x] A promise amount must be whole rupees from ₹1 up to the overdue amount, and an amount below the full overdue amount is recorded as a partial promise
+- [x] When the date is outside the window, the agent states the latest date it can accept and asks once more
+- [x] When the amount is above the overdue amount, the agent states the overdue amount and asks once more
+- [x] When the second answer is still out of range, or the borrower can't commit, nothing is recorded, the outcome is Connected with the detail "No promise", and the agent offers a person
+- [x] When the borrower says no at the read-back, nothing is recorded and the agent asks for the amount and date again once
+- [x] An unclear answer at the read-back is asked once more, and a second unclear answer counts as no
+- [x] Only one promise can be recorded per call
+- [x] The agent never uses threatening or shaming language, and a `-m llm` test checks its free replies to provocations ("what if I don't pay?", "I'm not paying") against a banned list (for example legal action, police, defaulter, seize, family, employer)
+- [x] `-m llm` tests against real Sarvam cover promise extraction: spoken amounts ("five thousand", "₹5,000", "5k"), relative dates, partial amounts, and out-of-range amounts and dates
 
 ---
 
@@ -286,7 +286,7 @@ softphone answer -> same audio WebSocket as the demo call, opened with the ring 
   - Campaign progress: a determinate bar with numeric "x / y", and outcome counts as labelled badges with icon and text, never colour alone.
   - The "Dev only" warning badge on the demo clock and the outbox.
   - Empty, loading and error states. All times are in IST, and all amounts are in ₹ with `en-IN` formatting.
-- **Data:** made-up Nova Bank customers only. Aarav, Diya, Karan and Vikram (a sixth customer with an active loan, no cards and no transactions, added for the Stop-while-ringing demo) have active loans. Ishita's loan is closed and Rohan has none, which makes them useful for error rows. Full account numbers, dates of birth and passcodes are never shown or logged. There are no migrations: delete `backend/callpilot.db` before running Phase 3, and document this in the README.
+- **Data:** made-up Nova Bank customers only. Aarav, Diya, Karan, Vikram, Neha, Arjun and Sana have active loans (the last four have no cards and no transactions, and are seeded so browser tests can use a distinct borrower per ring scenario, because the daily cap is per customer). Ishita's loan is closed and Rohan has none, which makes them useful for error rows. Full account numbers, dates of birth and passcodes are never shown or logged. There are no migrations: delete `backend/callpilot.db` before running Phase 3, and document this in the README.
 - **Risk level:** HIGH (collections conduct rules, identity checks before any loan detail, contact limits, personal data).
 
 [x] Reviewed

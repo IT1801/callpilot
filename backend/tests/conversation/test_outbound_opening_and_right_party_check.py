@@ -101,10 +101,8 @@ def test_when_the_borrower_says_it_is_them_the_agent_asks_for_both_verification_
     assert bench.session.state is CallState.COLLECTING_VERIFICATION
 
 
-@pytest.mark.parametrize(
-    "answer", ["not_available", "third_party", "wrong_number", "unclear", "asks_why"]
-)
-def test_any_answer_other_than_it_is_me_is_treated_as_not_available_and_the_call_ends(
+@pytest.mark.parametrize("answer", ["not_available", "third_party"])
+def test_a_borrower_who_is_not_available_or_a_third_party_ends_the_call_as_not_available(
     seeded_engine, answer
 ):
     bench = OutboundBench(seeded_engine)
@@ -115,6 +113,85 @@ def test_any_answer_other_than_it_is_me_is_treated_as_not_available_and_the_call
     assert outcome.say == outbound_lines.NOT_AVAILABLE_GOODBYE
     assert outcome.ends_call is True
     assert bench.link.noted == [(AttemptOutcome.CONNECTED, OutcomeDetail.NOT_AVAILABLE)]
+    assert bench.link.wrong_number_marked == 0
+
+
+def test_a_wrong_number_apologises_ends_the_call_and_marks_the_borrower_wrong_number(
+    seeded_engine,
+):
+    bench = OutboundBench(seeded_engine)
+    bench.agree_to_recording()
+
+    outcome = bench.run("answer_right_party", answer="wrong_number")
+
+    assert outcome.say == "I'm sorry for the mix-up. Goodbye."
+    assert outcome.ends_call is True
+    assert bench.link.wrong_number_marked == 1
+    assert bench.link.noted == [(AttemptOutcome.CONNECTED, OutcomeDetail.WRONG_NUMBER)]
+
+
+def test_a_first_unclear_answer_asks_once_more_by_name_and_the_call_goes_on(seeded_engine):
+    bench = OutboundBench(seeded_engine)
+    bench.agree_to_recording()
+
+    outcome = bench.run("answer_right_party", answer="unclear")
+
+    assert outcome.say == "Sorry, I didn't catch that. Am I speaking with Aarav?"
+    assert outcome.ends_call is False
+    assert bench.session.state is CallState.RIGHT_PARTY_CHECK
+    assert bench.link.noted == []
+
+
+def test_a_second_unclear_answer_is_treated_as_not_available(seeded_engine):
+    bench = OutboundBench(seeded_engine)
+    bench.agree_to_recording()
+    bench.run("answer_right_party", answer="unclear")
+
+    outcome = bench.run("answer_right_party", answer="unclear")
+
+    assert outcome.say == outbound_lines.NOT_AVAILABLE_GOODBYE
+    assert outcome.ends_call is True
+    assert bench.link.noted == [(AttemptOutcome.CONNECTED, OutcomeDetail.NOT_AVAILABLE)]
+
+
+def test_asking_why_through_the_tool_defers_the_answer_and_reveals_nothing_else(seeded_engine):
+    bench = OutboundBench(seeded_engine)
+    bench.agree_to_recording()
+
+    outcome = bench.run("answer_right_party", answer="asks_why")
+
+    assert outcome.say == "I can share that once I've confirmed I'm speaking with Aarav."
+    assert outcome.ends_call is False
+    assert bench.session.state is CallState.RIGHT_PARTY_CHECK
+    assert bench.link.noted == []
+
+
+def test_an_answer_that_is_none_of_the_known_ones_is_treated_as_not_available(seeded_engine):
+    bench = OutboundBench(seeded_engine)
+    bench.agree_to_recording()
+
+    outcome = bench.run("answer_right_party", answer="banana")
+
+    assert outcome.ends_call is True
+    assert bench.link.noted == [(AttemptOutcome.CONNECTED, OutcomeDetail.NOT_AVAILABLE)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        outbound_lines.NOT_AVAILABLE_GOODBYE,
+        outbound_lines.WRONG_NUMBER_APOLOGY,
+        outbound_lines.share_once_confirmed("Aarav"),
+        outbound_lines.ask_right_party_again("Aarav"),
+    ],
+)
+def test_nothing_said_to_a_possible_third_party_names_the_loan_a_purpose_a_message_or_a_callback(
+    line,
+):
+    lowered = line.lower()
+
+    banned = ("loan", "overdue", "payment", "owe", "bank", "callback", "call back", "message")
+    assert not any(word in lowered for word in banned)
 
 
 def test_a_tool_call_with_no_answer_is_treated_as_not_available(seeded_engine):

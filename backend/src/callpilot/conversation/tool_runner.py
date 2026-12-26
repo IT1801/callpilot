@@ -2,12 +2,19 @@ from collections.abc import Callable, Mapping
 
 from callpilot.conversation import lines
 from callpilot.conversation.card_block_flow import handle_block_card
+from callpilot.conversation.contact_request_flow import (
+    handle_leave_callback,
+    handle_record_contact_request,
+    handle_record_contact_request_tool,
+)
 from callpilot.conversation.outbound_handlers import (
     handle_answer_right_party,
+    handle_ask_call_purpose,
     handle_outbound_decline,
 )
 from callpilot.conversation.promise_flow import (
     handle_decline_to_promise,
+    handle_decline_to_promise_tool,
     handle_propose_promise,
     handle_record_promise,
 )
@@ -45,7 +52,10 @@ TOOL_HANDLERS: dict[str, ToolHandler] = {
     Action.CHOOSE_CARD_TO_BLOCK: handle_choose_card_to_block,
     Action.ANSWER_RIGHT_PARTY: handle_answer_right_party,
     Action.OUTBOUND_DECLINE: handle_outbound_decline,
+    Action.ASK_CALL_PURPOSE: handle_ask_call_purpose,
+    Action.RECORD_CONTACT_REQUEST: handle_record_contact_request_tool,
     Action.PROPOSE_PROMISE: handle_propose_promise,
+    Action.DECLINE_TO_PROMISE: handle_decline_to_promise_tool,
 }
 
 CodeActionHandler = Callable[[ToolEnvironment, CallSession], ToolOutcome]
@@ -62,16 +72,22 @@ CODE_ACTION_HANDLERS: dict[str, CodeActionHandler] = {
     Action.ANSWER_RIGHT_PARTY: _without_arguments(handle_answer_right_party),
     Action.RECORD_PROMISE: handle_record_promise,
     Action.DECLINE_TO_PROMISE: handle_decline_to_promise,
+    Action.RECORD_CONTACT_REQUEST: handle_record_contact_request,
+    Action.LEAVE_CALLBACK: handle_leave_callback,
 }
+
+CONTACT_REQUEST_ACTIONS = frozenset(
+    {Action.RECORD_CONTACT_REQUEST, Action.LEAVE_CALLBACK, Action.REQUEST_HUMAN}
+)
 
 CODE_ONLY_ACTIONS_BY_STATE: dict[CallState, frozenset[str]] = {
     CallState.CONFIRMING_CARD_BLOCK: frozenset({Action.BLOCK_CARD, Action.REQUEST_HUMAN}),
-    CallState.T2_VERIFIED: frozenset({Action.REQUEST_HUMAN}),
+    CallState.T2_VERIFIED: CONTACT_REQUEST_ACTIONS,
     CallState.RIGHT_PARTY_CHECK: frozenset({Action.ANSWER_RIGHT_PARTY}),
-    CallState.CONFIRMING_PROMISE: frozenset(
-        {Action.RECORD_PROMISE, Action.DECLINE_TO_PROMISE, Action.REQUEST_HUMAN}
-    ),
-    CallState.AWAITING_PASSCODE: frozenset({Action.RESEND_PASSCODE, Action.REQUEST_HUMAN}),
+    CallState.COLLECTING_VERIFICATION: CONTACT_REQUEST_ACTIONS,
+    CallState.CONFIRMING_PROMISE: CONTACT_REQUEST_ACTIONS
+    | {Action.RECORD_PROMISE, Action.DECLINE_TO_PROMISE},
+    CallState.AWAITING_PASSCODE: CONTACT_REQUEST_ACTIONS | {Action.RESEND_PASSCODE},
 }
 
 

@@ -84,6 +84,59 @@ describe("handover packet", () => {
     expect(screen.getByText("Ask how you can help and carry on from what the agent covered.")).toBeInTheDocument();
   });
 
+  it("shows no outbound reminder section on an inbound packet", async () => {
+    await renderPacket(anEscalationDetail());
+
+    expect(screen.queryByRole("heading", { name: "Outbound reminder" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not verified: don't discuss the loan/)).not.toBeInTheDocument();
+  });
+
+  it("shows the campaign, overdue amount and the not-verified warning on an outbound packet below T2", async () => {
+    const detail = anEscalationDetail();
+    await renderPacket({
+      ...detail,
+      handoverSummary: {
+        ...detail.handoverSummary,
+        outbound: {
+          campaignName: "December reminders",
+          overdueAmountLabel: "₹36,900",
+          promiseStatusLabel: "No promise yet",
+          isVerifiedForLoan: false,
+        },
+      },
+    });
+
+    expect(screen.getByRole("heading", { name: "Outbound reminder" })).toBeInTheDocument();
+    expect(screen.getByText("December reminders")).toBeInTheDocument();
+    expect(screen.getByText("₹36,900")).toBeInTheDocument();
+    expect(screen.getByText("Not verified: don't discuss the loan")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["dispute", "Dispute"],
+    ["stop_calling", "Stop calling"],
+  ] as const)("shows a '%s' escalation's badge in the packet header", async (reason, label) => {
+    await renderPacket(anEscalationDetail({ reason, status: "callback_needed" }));
+
+    const header = screen.getByRole("heading", { name: "Aarav Mehta" }).closest("header") as HTMLElement;
+    expect(header).toHaveTextContent(label);
+    expect(header).toHaveTextContent("Callback needed");
+  });
+
+  it("shows no dispute or stop-calling badge in the packet of an ordinary escalation", async () => {
+    await renderPacket(anEscalationDetail({ reason: "human_requested" }));
+
+    expect(screen.queryByText("Dispute")).not.toBeInTheDocument();
+    expect(screen.queryByText("Stop calling")).not.toBeInTheDocument();
+  });
+
+  it("offers no control to lift a dispute or stop-calling hold", async () => {
+    await renderPacket(anEscalationDetail({ reason: "dispute", status: "callback_needed" }));
+
+    const controls = [...screen.queryAllByRole("button"), ...screen.queryAllByRole("link")];
+    expect(controls.filter((control) => /lift|release|remove.*hold|clear.*hold/i.test(control.textContent ?? ""))).toEqual([]);
+  });
+
   it("links to the full transcript of the call", async () => {
     await renderPacket(anEscalationDetail({ callId: "call-77" }));
 

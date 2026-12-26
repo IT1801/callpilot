@@ -136,4 +136,28 @@ describe("escalation card", () => {
 
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["dispute", "Dispute"],
+    ["stop_calling", "Stop calling"],
+  ] as const)("shows a %s escalation with a '%s' badge and 'Callback needed'", (reason, label) => {
+    const { card } = renderCard(anEscalationCard({ reason, status: "callback_needed" }));
+
+    expect(card).toHaveTextContent(label);
+    expect(card).toHaveTextContent("Callback needed");
+  });
+
+  it("shows no dispute or stop-calling badge on an ordinary escalation", () => {
+    const { card } = renderCard(anEscalationCard({ reason: "human_requested" }));
+
+    expect(card).not.toHaveTextContent("Dispute");
+    expect(card).not.toHaveTextContent("Stop calling");
+  });
+
+  it("offers no way to lift a dispute or stop-calling hold", () => {
+    renderCard(anEscalationCard({ reason: "dispute", status: "callback_needed" }));
+
+    const controls = [...screen.getAllByRole("button"), ...screen.queryAllByRole("link")];
+    expect(controls.filter((control) => /lift|release|remove.*hold|clear.*hold/i.test(control.textContent ?? ""))).toEqual([]);
+  });
 });

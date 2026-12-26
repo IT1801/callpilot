@@ -15,6 +15,7 @@ from callpilot.collections.promise_rules import check_promise
 from callpilot.conversation.models import CallDirection
 from callpilot.conversation.outbound import (
     AttemptOutcome,
+    ContactRequestKind,
     OutboundCall,
     OutboundEnvironment,
     OutboundHandoverFacts,
@@ -54,17 +55,21 @@ class FakeCampaignLink:
         overdue_since: date = date(2026, 11, 5),
         today: date = date(2026, 12, 30),
         already_promised: bool = False,
+        promise_on_record: PromiseDraft | None = None,
     ):
         self._campaign_id = campaign_id
         self.facts = OverdueFacts(overdue_paise, overdue_since)
         self.today = today
         self.already_promised = already_promised
+        self.promise_on_record = promise_on_record
         self.opened_call_ids: list[str] = []
         self.facts_fetched = 0
         self.checked: list[tuple[int, date]] = []
         self.recorded: list[PromiseDraft] = []
         self.noted: list[tuple[AttemptOutcome, OutcomeDetail | None]] = []
         self.ended = 0
+        self.wrong_number_marked = 0
+        self.holds: list[tuple[ContactRequestKind, str]] = []
 
     @property
     def campaign_id(self) -> str:
@@ -92,11 +97,21 @@ class FakeCampaignLink:
         self.recorded.append(draft)
         return True
 
+    def mark_wrong_number(self) -> None:
+        self.wrong_number_marked += 1
+        self.noted.append((AttemptOutcome.CONNECTED, OutcomeDetail.WRONG_NUMBER))
+
+    def place_hold(self, kind: ContactRequestKind, tier: str) -> None:
+        self.holds.append((kind, tier))
+        self.noted.append((AttemptOutcome.OPTED_OUT, None))
+
     def note_outcome(self, outcome: AttemptOutcome, detail: OutcomeDetail | None) -> None:
         self.noted.append((outcome, detail))
 
     def handover_facts(self) -> OutboundHandoverFacts:
-        return OutboundHandoverFacts(LOAN_CAMPAIGN_NAME, self.facts.overdue_paise, None)
+        return OutboundHandoverFacts(
+            LOAN_CAMPAIGN_NAME, self.facts.overdue_paise, self.promise_on_record
+        )
 
     def call_ended(self) -> None:
         self.ended += 1
